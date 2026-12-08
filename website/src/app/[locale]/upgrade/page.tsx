@@ -32,32 +32,35 @@ async function fetchMe(cookie: string) {
 const PLANS = {
   monthly: {
     icon: Star, color: "blue",
+    qr: "/qr/promptpay-monthly.jpg",
     name: { th: "Monthly", en: "Monthly" },
-    price: 445, suffix: { th: "/เดือน", en: "/mo" },
+    price: 890, suffix: { th: "/เดือน", en: "/mo" },
     validity: { th: "30 วัน", en: "30 days" },
     perks: {
-      th: ["30 ไฟล์/วัน", "ฟีเจอร์ AI ครบ", "ใช้งานต้องเชื่อมต่ออินเทอร์เน็ต"],
-      en: ["30 files/day", "All AI features", "Internet connection required"],
+      th: ["30 ไฟล์/วัน", "Multi-Assembly + Multi-STEP/PDF/BOM", "ฟีเจอร์ AI ครบ", "ใช้งานต้องเชื่อมต่ออินเทอร์เน็ต"],
+      en: ["30 files/day", "Multi-Assembly + Multi-STEP/PDF/BOM", "All AI features", "Internet connection required"],
     },
   },
   yearly: {
     icon: Gem, color: "purple",
+    qr: "/qr/promptpay-yearly.jpg",
     name: { th: "Yearly", en: "Yearly" },
-    price: 4450, suffix: { th: "/ปี", en: "/yr" },
+    price: 8900, suffix: { th: "/ปี", en: "/yr" },
     validity: { th: "12 + ฟรี 3 เดือน (รวม 15 เดือน)", en: "12 + 3 free = 15 months" },
     perks: {
-      th: ["ไฟล์ไม่จำกัด", "License Key สำหรับใช้งานออฟไลน์", "🎁 จ่าย 1 ปี แถมฟรี 3 เดือน"],
-      en: ["Unlimited files", "Offline License Key", "🎁 Pay 1 year, get 3 months free"],
+      th: ["ไฟล์ไม่จำกัด", "Multi-Assembly + Multi-STEP/PDF/BOM", "License Key สำหรับใช้งานออฟไลน์", "🎁 จ่าย 1 ปี แถมฟรี 3 เดือน"],
+      en: ["Unlimited files", "Multi-Assembly + Multi-STEP/PDF/BOM", "Offline License Key", "🎁 Pay 1 year, get 3 months free"],
     },
   },
   lifetime: {
     icon: Crown, color: "amber",
+    qr: "/qr/promptpay-lifetime.jpg",
     name: { th: "Lifetime", en: "Lifetime" },
-    price: 26700, suffix: { th: "ครั้งเดียว", en: "once" },
+    price: 53400, suffix: { th: "ครั้งเดียว", en: "once" },
     validity: { th: "ตลอดชีพ", en: "Forever" },
     perks: {
-      th: ["ไฟล์ไม่จำกัด ตลอดชีพ", "License Key (.dat) ออฟไลน์", "🔥 ลด 70% ราคาเปิดตัว"],
-      en: ["Unlimited forever", "Offline License Key (.dat)", "🔥 70% OFF Launch Promo"],
+      th: ["ไฟล์ไม่จำกัด ตลอดชีพ", "Multi-Assembly + Multi-STEP/PDF/BOM", "License Key (.dat) ออฟไลน์", "🔥 ลด 70% ราคาเปิดตัว"],
+      en: ["Unlimited forever", "Multi-Assembly + Multi-STEP/PDF/BOM", "Offline License Key (.dat)", "🔥 70% OFF Launch Promo"],
     },
   },
 } as const;
@@ -193,20 +196,32 @@ function OrderSection({ locale, planKey, userEmail }: {
             <div className="text-xs font-bold text-slate-700 mb-2">
               📱 PromptPay QR · {locale === "th" ? "ยอด ฿" : "Amount ฿"}{p.price.toLocaleString()}
             </div>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={`/qr/promptpay-${planKey}.png`}
-              alt={`PromptPay QR Code — ${planKey} — ฿${p.price}`}
-              className="mx-auto w-64 max-w-full object-contain bg-white rounded-lg p-2 shadow"
-            />
+            {p.qr ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={p.qr}
+                alt={`PromptPay QR Code — ${planKey} — ฿${p.price}`}
+                className="mx-auto w-64 max-w-full object-contain bg-white rounded-lg p-2 shadow"
+              />
+            ) : (
+              <div className="mx-auto max-w-md rounded-lg border border-amber-300 bg-amber-50 px-4 py-5 text-sm font-bold text-amber-900">
+                {locale === "th"
+                  ? "QR ฿53,400 กำลังอัปเดต กรุณาโอนผ่านบัญชีธนาคารด้านล่างหรือติดต่อเจ้าหน้าที่"
+                  : "The ฿53,400 QR is being updated. Please use the bank transfer details below or contact support."}
+              </div>
+            )}
             <div className="text-xs text-slate-600 mt-2">
               {locale === "th" ? "บริษัท เจ แนค (ประเทศไทย) จำกัด" : "J Nac (Thailand) Co., Ltd."}
             </div>
             <div className="text-base font-black text-rose-600 mt-1">฿{p.price.toLocaleString()}</div>
             <p className="text-[10px] text-slate-500 mt-1">
-              {locale === "th"
-                ? "💡 สแกน QR แล้วยอดจะใส่ให้อัตโนมัติ ไม่ต้องกรอกเอง"
-                : "💡 Scan and the amount auto-fills"}
+              {p.qr
+                ? locale === "th"
+                  ? "💡 สแกน QR แล้วยอดจะใส่ให้อัตโนมัติ ไม่ต้องกรอกเอง"
+                  : "💡 Scan and the amount auto-fills"
+                : locale === "th"
+                  ? "ยอดชำระที่ถูกต้อง ฿53,400"
+                  : "The correct payment amount is ฿53,400"}
             </p>
           </div>
 

@@ -15,7 +15,7 @@ export default async function PrivacyPage({ params }: Props) {
   setRequestLocale(locale);
   const isTh = locale === "th";
 
-  const lastUpdated = isTh ? "12 พฤษภาคม 2569" : "12 May 2026";
+  const lastUpdated = isTh ? "7 ตุลาคม 2569" : "7 October 2026";
 
   const sections = [
     { id: "overview",   label: isTh ? "ภาพรวม"                           : "Overview",             icon: Shield },
@@ -110,8 +110,8 @@ export default async function PrivacyPage({ params }: Props) {
                 </p>
                 <Callout type="tip">
                   {isTh
-                    ? "หลักการสำคัญ: ไฟล์แบบงาน (STEP/PDF/JPG) ของคุณ ไม่ได้ถูกส่งขึ้น Cloud ของเรา — เก็บไว้บนเครื่องคุณเสมอ"
-                    : "Key principle: Your drawing files (STEP/PDF/JPG) are never uploaded to our cloud — they stay on your machine"}
+                    ? "Geometry STEP และสูตรราคาใช้การประมวลผลในเครื่อง เมื่อคุณกดใช้ AI ภาพ/PDF และ Prompt ที่จำเป็นจะถูกส่งไป Provider/Model ที่เลือกไว้ ไม่สลับบริการอัตโนมัติ ตรวจสิทธิ์แชร์แบบลูกค้าก่อนใช้ AI"
+                    : "STEP geometry and pricing formulas run locally. When you request AI, required images/PDF content and prompts go to your selected provider/model, without automatic switching. Check permission to share customer drawings before using AI"}
                 </Callout>
               </Section>
 
@@ -136,8 +136,8 @@ export default async function PrivacyPage({ params }: Props) {
                     color="from-purple-500 to-pink-500"
                     title={isTh ? "ข้อมูลการใช้งาน (Usage)" : "Usage Data"}
                     items={isTh
-                      ? ["จำนวนไฟล์ที่คำนวณต่อวัน (เพื่อจัดการ quota)", "ประเภทไฟล์ (STEP/PDF/JPG) — ไม่เก็บเนื้อหา", "วันเวลาที่ใช้งาน + Device Token", "IP Address (เพื่อความปลอดภัย)"]
-                      : ["Files processed per day (for quota management)", "File type (STEP/PDF/JPG) — content NOT stored", "Usage timestamps + device token", "IP address (for security)"]
+                      ? ["จำนวนไฟล์ที่คำนวณในรอบโควตา (เพื่อจัดการสิทธิ์)", "ประเภท ชื่อไฟล์ และขนาดไฟล์ที่บันทึกใน Usage Log — ไม่ใช่เนื้อหา Geometry", "วันเวลาที่ใช้งาน + Device Token", "IP Address (เพื่อความปลอดภัย)"]
+                      : ["Files processed in each quota window", "File type, filename and size recorded in the usage log — not geometry content", "Usage timestamps + device token", "IP address (for security)"]
                     }
                   />
                   <DataCard
@@ -153,8 +153,8 @@ export default async function PrivacyPage({ params }: Props) {
 
                 <Callout type="info">
                   {isTh
-                    ? "เราไม่เก็บเนื้อหาไฟล์ STEP / PDF / JPG ของคุณ — ระบบทำงานบนเครื่องคุณ"
-                    : "We do NOT store the contents of your STEP / PDF / JPG files — processing happens on your machine"}
+                    ? "ข้อมูลโควตาไม่ใช่เนื้อหาแบบงาน Geometry STEP และสูตรทำในเครื่อง ส่วนภาพ/PDF และข้อความที่ใช้ AI จะส่งไป Provider ที่ผู้ใช้เลือกตามหัวข้อการใช้งาน AI ด้านล่าง"
+                    : "Quota records are not drawing content. STEP geometry and formulas run locally; images/PDF content and text used for AI go to the user-selected provider as explained below"}
                 </Callout>
               </Section>
 
@@ -164,7 +164,7 @@ export default async function PrivacyPage({ params }: Props) {
                   {(isTh
                     ? [
                         "ยืนยันตัวตนและให้บริการตามแพ็กเกจที่คุณซื้อ",
-                        "จัดการ Quota การใช้งานรายวัน (Free: 3 ไฟล์/วัน, Monthly: 30 ไฟล์/วัน)",
+                        "จัดการ Quota การใช้งาน (Free: STEP 15 ไฟล์/เดือน, Monthly: 30 ไฟล์/วัน)",
                         "ออกใบกำกับภาษีและการชำระเงิน",
                         "ส่งอีเมลแจ้งเตือนสำคัญ (License ใกล้หมด, อัปเดตเวอร์ชัน, ปัญหาความปลอดภัย)",
                         "ปรับปรุงการใช้งานและพัฒนาฟีเจอร์ใหม่ (จากสถิติรวม ไม่ระบุตัวตน)",
@@ -172,7 +172,7 @@ export default async function PrivacyPage({ params }: Props) {
                       ]
                     : [
                         "Authenticate and provide services per your purchased plan",
-                        "Manage daily usage quotas (Free: 3 files/day, Monthly: 30 files/day)",
+                        "Manage usage quotas (Free: 15 STEP files/month, Monthly: 30 files/day)",
                         "Issue invoices and process payments",
                         "Send critical email notifications (license expiry, updates, security)",
                         "Improve usability and develop new features (aggregate, non-identifiable stats)",
@@ -205,16 +205,16 @@ export default async function PrivacyPage({ params }: Props) {
                 <div className="grid md:grid-cols-2 gap-3 mt-3">
                   <ProviderCard
                     title="Google Gemini"
-                    badge={isTh ? "ผู้ให้บริการหลัก" : "Primary"}
+                    badge={isTh ? "เลือกใช้ใน Settings" : "Selected in Settings"}
                     color="from-blue-500 to-indigo-600"
                     rows={isTh
                       ? [
-                          ["ข้อมูลส่ง", "เฉพาะรูป/PDF ที่คุณอัปโหลด → ส่งเฉพาะเนื้อหาแบบงาน"],
+                          ["ข้อมูลส่ง", "Prompt และเนื้อหารูป/PDF ที่จำเป็นต่อการวิเคราะห์"],
                           ["จุดประสงค์", "วิเคราะห์ Material, Stock, Coating, Tolerance"],
                           ["การเก็บ", "ตาม Google AI Privacy Policy"],
                         ]
                       : [
-                          ["Data sent", "Only the drawing image/PDF you upload"],
+                          ["Data sent", "Prompt and drawing image/PDF content required for analysis"],
                           ["Purpose", "Extract Material, Stock, Coating, Tolerance"],
                           ["Retention", "Per Google AI Privacy Policy"],
                         ]
@@ -223,28 +223,43 @@ export default async function PrivacyPage({ params }: Props) {
                   />
                   <ProviderCard
                     title="OpenRouter"
-                    badge={isTh ? "สำรองอัตโนมัติ" : "Auto-fallback"}
+                    badge={isTh ? "เลือกใช้ใน Settings" : "Selected in Settings"}
                     color="from-amber-500 to-orange-600"
                     rows={isTh
                       ? [
-                          ["ข้อมูลส่ง", "เฉพาะข้อความ prompt + รูปแบบงาน"],
-                          ["จุดประสงค์", "ใช้แทน Gemini เมื่อ quota เต็ม"],
+                          ["ข้อมูลส่ง", "Prompt และรูป/เนื้อหา PDF ที่จำเป็นต่อคำขอ"],
+                          ["จุดประสงค์", "วิเคราะห์แบบผ่าน Model ที่ผู้ใช้เลือกและบันทึกไว้"],
                           ["การเก็บ", "ตาม OpenRouter Privacy Policy"],
                         ]
                       : [
-                          ["Data sent", "Prompt text + drawing image"],
-                          ["Purpose", "Replace Gemini when quota exhausted"],
+                          ["Data sent", "Prompt and image/PDF content required for the request"],
+                          ["Purpose", "Analyze drawings using the user's saved model"],
                           ["Retention", "Per OpenRouter Privacy Policy"],
                         ]
                     }
                     link="https://openrouter.ai/privacy"
                   />
+                  <ProviderCard
+                    title="OpenAI"
+                    badge={isTh ? "เลือกใช้ใน Settings" : "Selected in Settings"}
+                    color="from-emerald-500 to-teal-600"
+                    rows={isTh
+                      ? [["ข้อมูลส่ง", "Prompt และรูป/PDF ที่จำเป็นต่อการวิเคราะห์"], ["จุดประสงค์", "วิเคราะห์แบบหรือปรึกษางานผลิตผ่าน Model ที่ตั้งไว้"], ["การเก็บ", "ตามเงื่อนไข API และนโยบายของ OpenAI"]]
+                      : [["Data sent", "Prompt and image/PDF content required for analysis"], ["Purpose", "Drawing analysis or manufacturing chat through the saved model"], ["Retention", "Per OpenAI API terms and data policy"]]
+                    }
+                    link="https://openai.com/policies/privacy-policy/"
+                  />
                 </div>
 
                 <Callout type="info">
                   {isTh
-                    ? "AI ทั้งสองตัวเป็น stateless — ไม่นำข้อมูลของคุณไปฝึกโมเดลในการเรียกใช้แบบ API"
-                    : "Both AI providers operate stateless via API — your data is not used to train their models"}
+                    ? "ระบบใช้ Provider/Model ที่คุณเลือกและบันทึกไว้ ไม่สลับบริการอัตโนมัติเมื่อผิดพลาด เมื่อใช้ AI เนื้อหาแบบที่จำเป็นและ Prompt จะออกจากเครื่องไปยังบริการนั้น การเก็บและใช้ข้อมูลขึ้นกับเงื่อนไขบัญชีและ Model ของผู้ให้บริการ ตรวจสิทธิ์แชร์แบบก่อนส่ง และใช้ API Key ของคุณเองซึ่งไม่รวมในตัวติดตั้งหรือคู่มือ"
+                    : "Requests keep your saved provider/model and never automatically switch services after an error. AI sends required drawing content and prompts to that service; retention and data use depend on its account/model terms. Check drawing-sharing permission first. Use your own key, which is excluded from installers and guides"}
+                </Callout>
+                <Callout type="info">
+                  {isTh
+                    ? "AI ช่วยจับคู่ใน Multi-Assembly อาจส่งข้อมูลรายการที่จำเป็นจาก STEP/BOM ใน Prompt เช่น รหัส/ชื่อ Part, Product ID/Label, จำนวน, ชื่อไฟล์และหน้า PDF ไม่ใช่การส่งไฟล์ STEP ดิบหรือ Geometry เพื่อวัดปริมาตร ตรวจสิทธิ์เปิดเผยข้อมูลเหล่านี้ด้วย"
+                    : "Multi-Assembly matching prompts may include required STEP/BOM row metadata: part codes/names, product IDs/labels, quantities, filenames and PDF page references. This is not a raw STEP geometry upload for volume measurement. Check permission to share this metadata too"}
                 </Callout>
               </Section>
 
@@ -256,13 +271,13 @@ export default async function PrivacyPage({ params }: Props) {
                 <ul className="space-y-2.5 mt-3">
                   {(isTh
                     ? [
-                        { bold: "ผู้ให้บริการ AI",        rest: " (Google Gemini, OpenRouter) — เฉพาะเนื้อหาแบบงานที่ส่งวิเคราะห์" },
+                        { bold: "ผู้ให้บริการ AI",        rest: " (Google Gemini, OpenRouter หรือ OpenAI ที่เลือก) — Prompt และเนื้อหาแบบงานที่จำเป็นต่อคำขอ" },
                         { bold: "ผู้ให้บริการอีเมล",      rest: " (Hostinger SMTP) — สำหรับส่งอีเมลยืนยันและแจ้งเตือน" },
                         { bold: "ผู้ให้บริการ Hosting",   rest: " (Vercel, Hostinger VPS) — เพื่อให้บริการเว็บไซต์และ API" },
                         { bold: "หน่วยงานราชการ",        rest: " — เมื่อมีคำสั่งศาลหรือกฎหมายบังคับ" },
                       ]
                     : [
-                        { bold: "AI Providers",          rest: " (Google Gemini, OpenRouter) — only the drawing content sent for analysis" },
+                        { bold: "AI Providers",          rest: " (selected Google Gemini, OpenRouter or OpenAI) — prompts and drawing content required for the request" },
                         { bold: "Email Provider",        rest: " (Hostinger SMTP) — to send verification and notification emails" },
                         { bold: "Hosting Providers",     rest: " (Vercel, Hostinger VPS) — to serve website and API" },
                         { bold: "Government Agencies",   rest: " — only when compelled by court order or law" },

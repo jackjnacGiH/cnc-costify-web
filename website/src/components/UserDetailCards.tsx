@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   User as UserIcon, Mail, Building2, Phone, KeyRound, ShoppingBag,
@@ -88,6 +88,11 @@ function fmtDate(ms: number | null, locale: string): string {
 }
 
 export function UserDetailCards({ locale, initial }: { locale: string; initial: Detail }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
   const [data, setData] = useState<Detail>(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -139,7 +144,7 @@ export function UserDetailCards({ locale, initial }: { locale: string; initial: 
   const u = data.user;
   const isLifetime = u.plan === "lifetime" && !u.plan_expires_at;
   const daysLeft = !isLifetime && u.plan_expires_at
-    ? Math.max(0, Math.ceil((u.plan_expires_at - Date.now()) / 86400000))
+    ? Math.max(0, Math.ceil((u.plan_expires_at - now) / 86400000))
     : null;
 
   return (

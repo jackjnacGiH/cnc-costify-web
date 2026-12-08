@@ -1,6 +1,6 @@
-# Installation Guide for CNC Costify AI V5.13
+# Installation Guide for CNC Costify AI V5.15
 
-Welcome to the CNC Costify AI V5.13 installation guide. This software provides advanced cost calculation tools for CNC machining.
+Welcome to the CNC Costify AI V5.15 installation guide. This software provides advanced cost calculation tools for CNC machining.
 
 ## System Requirements
 
@@ -25,11 +25,11 @@ Welcome to the CNC Costify AI V5.13 installation guide. This software provides a
 
 ### Windows (Pre-built Installer)
 
-1.  **Download:** Locate the installer file `CNC Costify AI V5.13 Setup.exe` in the `release_v5` folder (or download it from the distribution source).
+1.  **Download:** Locate the installer file `CNC Costify AI V5.15 Setup.exe` in the `release_v5` folder (or download it from the distribution source).
 2.  **Run Installer:** Double-click the `.exe` file.
 3.  **Security Warning:** If Windows SmartScreen appears, click **"More info"** and then **"Run anyway"** (this happens because the app is not signed with a paid certificate yet).
 4.  **Installation:** The installer will automatically set up the application. A shortcut will be created on your Desktop and Start Menu.
-5.  **Launch:** Open "CNC Costify AI V5.13" from the Desktop shortcut.
+5.  **Launch:** Open "CNC Costify AI V5.15" from the Desktop shortcut.
 
 ### macOS & Linux (Building from Source)
 

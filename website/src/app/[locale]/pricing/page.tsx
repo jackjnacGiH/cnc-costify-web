@@ -26,8 +26,8 @@ const TIERS = [
     button: "bg-slate-900 hover:bg-slate-800 text-white",
     originalPrice: null,
     promoPrice: 0,
-    suffix: { th: "ตลอดไป", en: "Forever" },
-    filesPerDay: { th: "3 ไฟล์/วัน", en: "3 files/day" },
+    suffix: { th: "ตลอดชีพ", en: "Lifetime" },
+    filesPerDay: { th: "STEP 15 ไฟล์/เดือน", en: "15 STEP files/month" },
     desktop: true,
     offline: false,
     duration: "forever",
@@ -41,11 +41,11 @@ const TIERS = [
     gradient: "from-blue-50 to-cyan-50",
     border: "border-blue-300",
     button: "bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 text-white",
-    originalPrice: 890,
-    promoPrice: 445,
+    originalPrice: 1780,
+    promoPrice: 890,
     suffix: { th: "/เดือน", en: "/mo" },
     filesPerDay: { th: "30 ไฟล์/วัน", en: "30 files/day" },
-    dailyTeaser: { th: "เพียงวันละ 15 บาท", en: "Just ฿15/day" },
+    dailyTeaser: { th: "เฉลี่ยวันละ 30 บาท", en: "Average ฿30/day" },
     desktop: true,
     offline: false,
     duration: "days30",
@@ -60,11 +60,11 @@ const TIERS = [
     gradient: "from-purple-50 to-pink-50",
     border: "border-purple-400",
     button: "bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white",
-    originalPrice: 8900,
-    promoPrice: 4450,
+    originalPrice: 17800,
+    promoPrice: 8900,
     suffix: { th: "/ปี", en: "/yr" },
     filesPerDay: { th: "ไม่จำกัด", en: "Unlimited" },
-    dailyTeaser: { th: "เพียงวันละ 10 บาท", en: "Just ฿10/day" },
+    dailyTeaser: { th: "เฉลี่ยวันละ 20 บาท", en: "Average ฿20/day" },
     desktop: true,
     offline: true,
     duration: "days365",
@@ -79,12 +79,12 @@ const TIERS = [
     gradient: "from-amber-50 to-orange-50",
     border: "border-amber-400",
     button: "bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white",
-    originalPrice: 89000,
-    promoPrice: 26700,
+    originalPrice: 178000,
+    promoPrice: 53400,
     discountPct: 70,
     suffix: { th: "ครั้งเดียว", en: "Once" },
     filesPerDay: { th: "ไม่จำกัด", en: "Unlimited" },
-    dailyTeaser: { th: "เฉลี่ยวันละ ไม่ถึง 1 บาท", en: "Less than ฿1/day on average" },
+    dailyTeaser: { th: "เฉลี่ยวันละ 1.46 บาท", en: "Average ฿1.46/day" },
     desktop: true,
     offline: true,
     duration: "lifetime",
@@ -101,7 +101,7 @@ const FEATURES_ALL = [
 ] as const;
 
 // ฟีเจอร์เฉพาะแพ็กเกจจ่ายเงิน (ไม่มีใน Free)
-const FEATURES_PAID = ["pdfjpg", "multiai", "chat"] as const;
+const FEATURES_PAID = ["assembly", "pdfjpg", "multiai", "chat"] as const;
 
 function formatTHB(n: number): string {
   return new Intl.NumberFormat("th-TH").format(n);

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { CheckCircle2, XCircle, Loader2, FileImage, Clock, AlertCircle, RefreshCcw } from "lucide-react";
 
 type Order = {
@@ -46,7 +46,7 @@ export function AdminOrdersClient({ locale }: { locale: string }) {
   const [error, setError] = useState<string | null>(null);
   const [slipModal, setSlipModal] = useState<string | null>(null);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -64,9 +64,24 @@ export function AdminOrdersClient({ locale }: { locale: string }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter]);
 
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [filter]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const url = filter === "all" ? "/api/admin/orders" : `/api/admin/orders?status=${filter}`;
+    fetch(url, { credentials: "include", cache: "no-store", signal: controller.signal })
+      .then(async r => {
+        const data = await r.json().catch(() => ({}));
+        if (controller.signal.aborted) return;
+        setError(r.ok && data.ok ? null : data?.error || "load_failed");
+        setOrders(r.ok && data.ok ? data.orders || [] : []);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) { setError("network"); setLoading(false); }
+      });
+    return () => controller.abort();
+  }, [filter]);
 
   const confirmOrder = async (id: number) => {
     if (!confirm(locale === "th" ? `ยืนยัน Order #${id}? ระบบจะส่ง license + email อัตโนมัติ` : `Confirm order #${id}? System will issue license + send email.`)) return;
@@ -111,7 +126,7 @@ export function AdminOrdersClient({ locale }: { locale: string }) {
         {(["pending", "confirmed", "rejected", "all"] as const).map((f) => (
           <button
             key={f}
-            onClick={() => setFilter(f)}
+            onClick={() => { if (f !== filter) { setLoading(true); setError(null); setFilter(f); } }}
             className={`px-3 py-1.5 text-xs font-bold rounded-md border transition-colors ${
               filter === f
                 ? "bg-slate-900 text-white border-slate-900"

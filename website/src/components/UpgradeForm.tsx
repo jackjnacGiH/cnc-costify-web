@@ -228,7 +228,7 @@ export function UpgradeForm({
           ) : (
             <p className="text-xs text-slate-500 mt-1.5">
               {locale === "th"
-                ? <>💡 หา Hardware ID ได้ที่ Desktop App → แท็บ <strong>"สิทธิ์การใช้งาน"</strong> → กดปุ่ม <strong>"คัดลอก"</strong> ข้าง Hardware ID</>
+                ? <>💡 หา Hardware ID ได้ที่ Desktop App → แท็บ <strong>&quot;สิทธิ์การใช้งาน&quot;</strong> → กดปุ่ม <strong>&quot;คัดลอก&quot;</strong> ข้าง Hardware ID</>
                 : <>💡 Find your Hardware ID in Desktop App → <strong>License</strong> tab → click <strong>Copy</strong> next to Hardware ID</>}
             </p>
           )}

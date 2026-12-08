@@ -8,7 +8,9 @@ venv/
 ENV/
 
 # Build Output
-build/
+build/*
+!build/installer.nsh
+!build/admin-builder.yml
 dist/
 release_*/
 *.exe
@@ -39,6 +41,7 @@ Thumbs.db
 # Archives
 *.rar
 *.zip
+!website/public/downloads/CNC-Costify-MISUMI-Connector-0.1.0.zip
 *.7z
 *.tar.gz
 
@@ -88,3 +91,15 @@ admin/*.dat
 # setup_phase_a.py historically embedded a live signing key. Keep it local only.
 setup_phase_a.py
 /website/data/
+data/
+logs/
+output/
+tmp/
+uploads/
+.playwright-cli/
+*.db
+*.db-wal
+*.db-shm
+Mass*ENGINE*.xlsx
+docs/research/
+docs/CNC-Costify-AI-Marketing-Plan-*.md

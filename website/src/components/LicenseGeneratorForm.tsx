@@ -39,6 +39,11 @@ export function LicenseGeneratorForm({
   presetUserId: number | null;
   presetUserEmail: string | null;
 }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
   const [searchQ, setSearchQ] = useState(presetUserEmail || "");
   const [searchResults, setSearchResults] = useState<UserMatch[]>([]);
   const [searching, setSearching] = useState(false);
@@ -52,34 +57,6 @@ export function LicenseGeneratorForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<GenerateResponse | null>(null);
-
-  // Resolve preset user (search by id or email if URL had ?user_id= / ?user_email=)
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      if (presetUserId) {
-        try {
-          const r = await fetch(`/api/admin/users/${presetUserId}`, { credentials: "include", cache: "no-store" });
-          const data = await r.json().catch(() => ({}));
-          if (!cancelled && r.ok && data.ok) {
-            setSelectedUser({
-              id: data.user.id,
-              email: data.user.email,
-              name: data.user.name,
-              plan: data.user.plan,
-              plan_expires_at: data.user.plan_expires_at,
-            });
-            setSearchQ(data.user.email);
-          }
-        } catch { /* ignore */ }
-      } else if (presetUserEmail) {
-        // Trigger initial search
-        runSearch(presetUserEmail);
-      }
-    })();
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presetUserId, presetUserEmail]);
 
   // Debounced user search
   const runSearch = useCallback(async (q: string) => {
@@ -100,6 +77,33 @@ export function LicenseGeneratorForm({
     }
   }, []);
 
+
+  // Resolve preset user (search by id or email if URL had ?user_id= / ?user_email=)
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (presetUserId) {
+        try {
+          const r = await fetch(`/api/admin/users/${presetUserId}`, { credentials: "include", cache: "no-store" });
+          const data = await r.json().catch(() => ({}));
+          if (!cancelled && r.ok && data.ok) {
+            setSelectedUser({
+              id: data.user.id,
+              email: data.user.email,
+              name: data.user.name,
+              plan: data.user.plan,
+              plan_expires_at: data.user.plan_expires_at,
+            });
+            setSearchQ(data.user.email);
+          }
+        } catch { /* ignore */ }
+
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [presetUserId, presetUserEmail]);
+
+
   useEffect(() => {
     if (selectedUser && searchQ === selectedUser.email) return; // don't re-search after selection
     const t = setTimeout(() => runSearch(searchQ), 300);
@@ -109,7 +113,7 @@ export function LicenseGeneratorForm({
   // Calculate preview based on selected user
   const remainingDays = (() => {
     if (!selectedUser?.plan_expires_at) return 0;
-    return Math.max(0, Math.ceil((selectedUser.plan_expires_at - Date.now()) / 86400000));
+    return Math.max(0, Math.ceil((selectedUser.plan_expires_at - now) / 86400000));
   })();
   const isLifetimeUser = selectedUser?.plan === "lifetime" && !selectedUser.plan_expires_at;
   const lifetimeBlocked = isLifetimeUser && plan !== "lifetime" && !force;
@@ -117,7 +121,7 @@ export function LicenseGeneratorForm({
   const newTotalDays = plan === "lifetime"
     ? null
     : (isLifetimeUser && force ? planDays : remainingDays + planDays);
-  const newExpiry = plan === "lifetime" ? null : (newTotalDays !== null ? Date.now() + newTotalDays * 86400000 : null);
+  const newExpiry = plan === "lifetime" ? null : (newTotalDays !== null ? now + newTotalDays * 86400000 : null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

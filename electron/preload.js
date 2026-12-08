@@ -17,10 +17,11 @@ contextBridge.exposeInMainWorld('cncZoom', {
 
 contextBridge.exposeInMainWorld('api', {
   copyToClipboard: (text) => ipcRenderer.invoke('copy-to-clipboard', text),
-  copyToClipboard: (text) => ipcRenderer.invoke('copy-to-clipboard', text),
+  copyRichToClipboard: (payload) => ipcRenderer.invoke('copy-rich-to-clipboard', payload),
   saveToExcel: (payload) => ipcRenderer.invoke('save-to-excel', payload),
   openInExplorer: (payload) => ipcRenderer.invoke('open-in-explorer', payload),
   openFile: (payload) => ipcRenderer.invoke('open-file', payload),
+  getDefaultExcelPath: () => ipcRenderer.invoke('get-default-excel-path'),
   chooseExcelPath: () => ipcRenderer.invoke('choose-excel-path'),
   // Activation helpers
   computeHardwareId: () => ipcRenderer.invoke('compute-hardware-id'),
@@ -52,7 +53,7 @@ contextBridge.exposeInMainWorld('webAuth', {
   signInCancel: () => ipcRenderer.invoke('web-auth:sign-in-cancel'),
   signOut: () => ipcRenderer.invoke('web-auth:sign-out'),
   me: () => ipcRenderer.invoke('web-auth:me'),
-  quotaCheck: (requested) => ipcRenderer.invoke('web-auth:quota-check', { requested }),
+  quotaCheck: (requested, fileType) => ipcRenderer.invoke('web-auth:quota-check', { requested, fileType }),
   quotaLog: (payload) => ipcRenderer.invoke('web-auth:quota-log', payload),
   // V5.9: AI Proxy (plan-based shared AI for Monthly+)
   aiProxyAnalyze: (payload) => ipcRenderer.invoke('web-auth:ai-proxy-analyze', payload),
@@ -70,3 +71,22 @@ contextBridge.exposeInMainWorld('webAuth', {
 window.addEventListener('DOMContentLoaded', () => {
   // Keep for future DOM-ready hooks
 });
+
+// Local Part Price Library. Keep this API deliberately narrow: renderers can
+// perform validated library operations but never receive a database path or
+// execute arbitrary SQL/filesystem commands.
+contextBridge.exposeInMainWorld('partLibraryAPI', {
+  listParts: (query = {}) => ipcRenderer.invoke('part-library:list', query),
+  getPart: (id) => ipcRenderer.invoke('part-library:get', { id }),
+  savePart: (payload = {}) => ipcRenderer.invoke('part-library:save', payload),
+  archivePart: (id) => ipcRenderer.invoke('part-library:archive', { id }),
+  restorePart: (id) => ipcRenderer.invoke('part-library:restore', { id }),
+  backup: () => ipcRenderer.invoke('part-library:backup'),
+  restoreBackup: () => ipcRenderer.invoke('part-library:restore-backup'),
+  getImage: (payload = {}) => ipcRenderer.invoke('part-library:get-image', payload),
+  matchRows: (rows = []) => ipcRenderer.invoke('part-library:match-rows', { rows }),
+  getStats: () => ipcRenderer.invoke('part-library:stats'),
+  getPriceHistory: (partId, options = {}) => ipcRenderer.invoke('part-library:history', { partId, ...options }),
+});
+
+contextBridge.exposeInMainWorld('misumiAPI', { lookup: payload => ipcRenderer.invoke('misumi:lookup', payload) });

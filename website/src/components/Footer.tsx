@@ -2,7 +2,7 @@
 
 import { useTranslations, useLocale } from "next-intl";
 import Link from "next/link";
-import { Phone, Mail, MapPin, Globe } from "lucide-react";
+import { Phone, Mail, Globe, MessageCircle } from "lucide-react";
 
 export function Footer() {
   const t = useTranslations("Footer");
@@ -26,6 +26,13 @@ export function Footer() {
             <p className="text-sm text-slate-400 mb-4 max-w-md">{t("company")}</p>
             <p className="text-xs text-slate-500 mb-4 max-w-md leading-relaxed">{t("address")}</p>
             <div className="space-y-2 text-sm">
+              <div className="flex items-start gap-2 text-slate-400">
+                <MessageCircle size={14} className="text-blue-400 flex-shrink-0 mt-1" />
+                <a href="https://www.facebook.com/profile.php?id=61595187775391" target="_blank" rel="noopener noreferrer" className="min-w-0 break-words hover:text-blue-400">
+                  <span className="text-xs text-slate-500">{locale === "th" ? "เพจ Facebook" : "Facebook Page"}</span><br />
+                  CNC Costify ตีราคาไว ไปต่อได้
+                </a>
+              </div>
               <div className="flex items-center gap-2 text-slate-400">
                 <Phone size={14} className="text-blue-400 flex-shrink-0" />
                 <span>{t("phone")}</span>

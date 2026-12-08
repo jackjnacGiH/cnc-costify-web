@@ -47,7 +47,8 @@ function fmtRel(ms: number | null, locale: string): string {
 }
 
 export function UsersList({ locale: localeProp }: { locale?: string }) {
-  const locale = localeProp || useLocale();
+  const contextLocale = useLocale();
+  const locale = localeProp || contextLocale;
   const [q, setQ] = useState("");
   const [planFilter, setPlanFilter] = useState<string>("");
   const [users, setUsers] = useState<User[]>([]);

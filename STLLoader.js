@@ -2,15 +2,13 @@
  * STL Loader for Three.js
  * Based on Three.js STLLoader
  */
-THREE.STLLoader = function ( manager ) {
-    THREE.Loader.call( this, manager );
-};
+THREE.STLLoader = class STLLoader extends THREE.Loader {
 
-THREE.STLLoader.prototype = Object.assign( Object.create( THREE.Loader.prototype ), {
+    constructor( manager ) {
+        super( manager );
+    }
 
-    constructor: THREE.STLLoader,
-
-    load: function ( url, onLoad, onProgress, onError ) {
+    load( url, onLoad, onProgress, onError ) {
 
         var scope = this;
 
@@ -44,9 +42,9 @@ THREE.STLLoader.prototype = Object.assign( Object.create( THREE.Loader.prototype
 
         }, onProgress, onError );
 
-    },
+    }
 
-    parse: function ( data ) {
+    parse( data ) {
 
         function isBinary( data ) {
 
@@ -320,4 +318,4 @@ THREE.STLLoader.prototype = Object.assign( Object.create( THREE.Loader.prototype
 
     }
 
-} );
+};

@@ -1,0 +1,30 @@
+appId: com.cnc.costify.ai.admin
+productName: CNC Costify AI Admin
+artifactName: CNCcostifyAI-Admin Setup-${version}.exe
+directories:
+  output: release/admin
+  buildResources: build
+files:
+  - filter:
+      - admin/**
+      - assets/**
+extraMetadata:
+  main: admin/main.js
+  name: cnc-costify-ai-admin
+  version: 1.3.0
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  # เปลี่ยนไอคอนของ Admin ให้ต่างจากตัวหลัก
+  icon: assets/icons/admin.ico
+nsis:
+  oneClick: true
+  allowElevation: true
+  allowToChangeInstallationDirectory: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: CNC Costify AI Admin
+  runAfterFinish: true
+  include: build/installer.nsh

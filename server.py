@@ -1,5 +1,10 @@
-from flask import Flask, send_from_directory, request, jsonify, g
-from flask_cors import CORS
+# Frozen child jobs must branch before Flask, logging, or user config is loaded.
+import sys
+if __name__ == '__main__' and sys.argv[1:2] == ['--cnc-step-worker']:
+    from step_worker import worker_main
+    raise SystemExit(worker_main(sys.argv[2:]))
+
+from flask import Flask, Response, send_from_directory, request, jsonify, g
 import os
 import sys
 import time
@@ -9,11 +14,15 @@ import subprocess
 import json
 import urllib.request
 import urllib.error
+from urllib.parse import urlsplit
 import socket
 import io
 import uuid
 import base64
-import concurrent.futures
+import hashlib
+import threading
+import re
+from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
 # Setup file logging for debugging packaged app (MOVED UP)
@@ -26,21 +35,24 @@ root_logger.setLevel(logging.INFO)
 # Remove existing handlers to avoid duplication
 for handler in root_logger.handlers[:]:
     root_logger.removeHandler(handler)
-# Add file handler
+# Add rotating file handler (max 5 MB x 3 backups) so health/runtime logs never grow unbounded
 try:
-    file_handler = logging.FileHandler(log_file, encoding='utf-8')
+    file_handler = RotatingFileHandler(log_file, maxBytes=5 * 1024 * 1024, backupCount=3, encoding='utf-8')
     file_handler.setFormatter(logging.Formatter('%(asctime)s [%(levelname)s] %(message)s'))
     root_logger.addHandler(file_handler)
 except Exception as e:
     print(f"Failed to setup file logging: {e}")
-# Add stream handler
-stream_handler = logging.StreamHandler(sys.stdout)
-stream_handler.setFormatter(logging.Formatter('%(asctime)s [%(levelname)s] %(message)s'))
-root_logger.addHandler(stream_handler)
+# Add a console stream only in source/dev mode.  A windowed PyInstaller build
+# has no valid stdout handle; attaching a StreamHandler there can raise
+# ``OSError: [Errno 22] Invalid argument`` before the Flask server starts.
+if not getattr(sys, 'frozen', False) and sys.stdout is not None:
+    stream_handler = logging.StreamHandler(sys.stdout)
+    stream_handler.setFormatter(logging.Formatter('%(asctime)s [%(levelname)s] %(message)s'))
+    root_logger.addHandler(stream_handler)
 
 logging.info("Backend Server Started")
 logging.info(f"Python Version: {sys.version}")
-logging.info(f"Server Script Version: 5.14.0")
+logging.info(f"Server Script Version: 6.2.0")
 
 # Fix OCC Environment Variables (Critical for OneFile)
 if getattr(sys, 'frozen', False):
@@ -107,7 +119,78 @@ except Exception as e:
              logging.error(f"Failed to list _MEIPASS: {list_err}")
 
 app = Flask(__name__)
-CORS(app)
+
+
+def _trusted_desktop_origins():
+    """The local Electron UI and supported local development entry points."""
+    ports = {5000, 5001, 5002, 5500}
+    for setting in ('PORT', 'FLASK_PORT'):
+        try:
+            port = int(os.environ.get(setting, ''))
+            if 1 <= port <= 65535:
+                ports.add(port)
+        except (TypeError, ValueError):
+            pass
+    origins = {
+        f'http://{host}:{port}'
+        for host in ('localhost', '127.0.0.1', '[::1]')
+        for port in ports
+    }
+    if not getattr(sys, 'frozen', False):
+        try:
+            configured = urlsplit(os.environ.get('APP_URL', ''))
+            if (configured.scheme in ('http', 'https')
+                    and configured.hostname in ('localhost', '127.0.0.1', '::1')
+                    and not configured.username and not configured.password):
+                origins.add(f'{configured.scheme}://{configured.netloc}')
+        except ValueError:
+            pass
+    return origins
+
+
+def _is_trusted_desktop_request():
+    if any(name.lower() == 'forwarded' or name.lower().startswith('x-forwarded-')
+           or name.lower() == 'x-real-ip' for name in request.headers.keys()):
+        return False
+    address = str(request.remote_addr or '')
+    if address.startswith('::ffff:'):
+        address = address[len('::ffff:'):]
+    if address not in ('127.0.0.1', '::1'):
+        return False
+    try:
+        host = urlsplit(f'http://{request.host}')
+        if (host.hostname not in ('localhost', '127.0.0.1', '::1')
+                or host.username or host.password):
+            return False
+    except ValueError:
+        return False
+    origin = request.headers.get('Origin')
+    if origin is not None:
+        # In particular, do not trust opaque/file/sandboxed "null" origins.
+        return origin in _trusted_desktop_origins()
+    # Local native callers (including the Node proxy) do not send an Origin.
+    # A browser's cross-site request must not gain access by omitting it.
+    if request.headers.get('Sec-Fetch-Site', '').lower() == 'cross-site':
+        return False
+    referer = request.headers.get('Referer')
+    if referer:
+        try:
+            parsed = urlsplit(referer)
+            if f'{parsed.scheme}://{parsed.netloc}' not in _trusted_desktop_origins():
+                return False
+        except ValueError:
+            return False
+    return True
+
+
+@app.before_request
+def _require_local_api_request():
+    if not request.path.startswith('/api/'):
+        return None
+    if not _is_trusted_desktop_request():
+        return jsonify({'ok': False, 'error': 'LOCAL_ONLY'}), 403
+    if request.method == 'OPTIONS':
+        return Response(status=204)
 
 logging.info(f"OCC_AVAILABLE: {OCC_AVAILABLE}")
 if OCC_AVAILABLE:
@@ -154,7 +237,8 @@ def _pick_config_dir():
                     _data = json.load(_f) or {}
                 _g = (_data.get('gemini') or {})
                 _or = (_data.get('openrouter') or {})
-                _has_keys = bool(_g.get('api_key') or _g.get('api_keys') or _or.get('api_key'))
+                _oa = (_data.get('openai') or {})
+                _has_keys = bool(_g.get('api_key') or _g.get('api_keys') or _or.get('api_key') or _oa.get('api_key'))
                 if _has_keys:
                     return _d
             except Exception:
@@ -192,19 +276,93 @@ try:
 except Exception:
     STEP_TIMEOUT_SECS = 60
 
-def _run_with_timeout(fn, *args, timeout=None):
-    """Run fn(*args) in a thread pool with a timeout (seconds).
-    Raises TimeoutError with a Thai-friendly message if exceeded."""
+try:
+    # Large, valid assemblies spend most of their time transferring the STEP
+    # document into XCAF before per-part geometry can be calculated. Keep the
+    # shorter timeout for single-part tools, but allow assembly work to finish.
+    ASSEMBLY_STEP_TIMEOUT_SECS = max(
+        STEP_TIMEOUT_SECS,
+        int(os.environ.get('ASSEMBLY_STEP_TIMEOUT_SECS') or '180'),
+    )
+except Exception:
+    ASSEMBLY_STEP_TIMEOUT_SECS = max(STEP_TIMEOUT_SECS, 180)
+
+
+from step_worker import StepBackendBusyError, StepJobCancelledError, StepJobTerminationError, StepJobRunner, StepWorkerFailure
+_ASSEMBLY_XCAF_LOCK = threading.Lock()
+_ASSEMBLY_PREVIEW_STATE = {'lock': threading.Lock(), 'cancel': None, 'foreground_waiting': False, 'quarantined': False}
+ASSEMBLY_PREVIEW_TIMEOUT_SECS = 20
+_STEP_JOB_RUNNER = StepJobRunner()
+
+def _run_with_timeout(fn, *args, timeout=None, cancel_event=None):
+    """Run a fixed STEP operation in a killable, isolated native process."""
     t = timeout if timeout is not None else STEP_TIMEOUT_SECS
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
-        future = executor.submit(fn, *args)
+    try:
+        options = {'timeout': t}
+        if cancel_event is not None:
+            options['cancel_event'] = cancel_event
+        return _STEP_JOB_RUNNER.run(fn.__name__, args[0], args[1:], **options)
+    except StepWorkerFailure as exc:
+        if exc.code:
+            raise StepGeometryError(exc.code, str(exc), solid_count=exc.solid_count,
+                                    status_code=exc.status_code) from None
+        raise RuntimeError(str(exc)) from None
+
+
+def _run_assembly_xcaf(fn, *args):
+    """Foreground XCAF takes priority over cancelable display-only work.
+
+    Real analysis still uses the existing lock and timeout. Only the new part
+    preview receives a cancellation token; a browser disconnect alone cannot
+    cancel Flask/native work, so foreground admission explicitly supersedes it.
+    """
+    state = _ASSEMBLY_PREVIEW_STATE
+    is_preview = fn.__name__ == 'build_xcaf_part_preview'
+    cancel_event = threading.Event() if is_preview else None
+    wait_for_preview = False
+    with state['lock']:
+        if state['quarantined']:
+            raise StepBackendBusyError('ไม่สามารถหยุด STEP Preview ได้ กรุณาปิดแล้วเปิดโปรแกรมใหม่')
+        if state['foreground_waiting']:
+            raise StepBackendBusyError('ระบบกำลังวิเคราะห์ Assembly ก่อนหน้า กรุณารอให้เสร็จแล้วลองอีกครั้ง')
+        if not is_preview and state['cancel'] is not None:
+            state['foreground_waiting'] = True
+            state['cancel'].set()
+            wait_for_preview = True
+        else:
+            if not _ASSEMBLY_XCAF_LOCK.acquire(blocking=False):
+                raise StepBackendBusyError('ระบบกำลังวิเคราะห์ Assembly ก่อนหน้า กรุณารอให้เสร็จแล้วลองอีกครั้ง')
+            if is_preview:
+                state['cancel'] = cancel_event
+    if wait_for_preview:
         try:
-            return future.result(timeout=t)
-        except concurrent.futures.TimeoutError:
-            raise TimeoutError(
-                f'การประมวลผลไฟล์ STEP ใช้เวลาเกิน {t} วินาที — '
-                f'ไฟล์อาจมีรูปทรงซับซ้อนเกินไป กรุณาลองไฟล์ที่เล็กหรือเรียบกว่า'
-            )
+            # Cancellation kills/reaps the native tree before releasing the
+            # lock. New previews cannot jump ahead while this waiter exists.
+            acquired = _ASSEMBLY_XCAF_LOCK.acquire(timeout=5)
+        finally:
+            with state['lock']:
+                state['foreground_waiting'] = False
+        if not acquired:
+            raise StepBackendBusyError('ไม่สามารถหยุด STEP Preview ได้ กรุณารอแล้วลองอีกครั้ง')
+    quarantined = False
+    try:
+        if is_preview:
+            return _run_with_timeout(fn, *args,
+                timeout=min(20, max(0.01, float(ASSEMBLY_PREVIEW_TIMEOUT_SECS))), cancel_event=cancel_event)
+        return _run_with_timeout(fn, *args, timeout=ASSEMBLY_STEP_TIMEOUT_SECS)
+    except StepJobTerminationError:
+        quarantined = is_preview
+        raise
+    finally:
+        with state['lock']:
+            if is_preview and state['cancel'] is cancel_event:
+                state['cancel'] = None
+            if quarantined:
+                # Preserve exclusive XCAF quarantine even though this runner's
+                # second slot may otherwise admit more work after OS refusal.
+                state['quarantined'] = True
+            else:
+                _ASSEMBLY_XCAF_LOCK.release()
 
 def _mask_key(k: str) -> str:
     try:
@@ -246,10 +404,11 @@ def _load_ai_config() -> dict:
     provider = cfg.get('provider') or os.environ.get('AI_PROVIDER') or 'gemini'
     gemini = cfg.get('gemini') or {}
     openrouter = cfg.get('openrouter') or {}
+    openai = cfg.get('openai') or {}
     cfg = {
         'provider': provider,
         'gemini': {
-            'api_key': gemini.get('api_key') or os.environ.get('GOOGLE_API_KEY') or os.environ.get('GEMINI_API_KEY') or '',
+            'api_key': gemini.get('api_key', os.environ.get('GOOGLE_API_KEY') or os.environ.get('GEMINI_API_KEY') or ''),
             # Preserve multi-key array (managed by Node server) — fall back to single key
             'api_keys': gemini.get('api_keys') if isinstance(gemini.get('api_keys'), list) else None,
             'model': gemini.get('model') or os.environ.get('GEMINI_MODEL') or 'gemini-1.5-flash'
@@ -258,6 +417,10 @@ def _load_ai_config() -> dict:
             'api_key': openrouter.get('api_key') or '',
             'model': openrouter.get('model') or 'qwen/qwen2.5-vl-72b-instruct',
         },
+        'openai': {
+            'api_key': openai.get('api_key', os.environ.get('OPENAI_API_KEY') or ''),
+            'model': openai.get('model') or os.environ.get('OPENAI_MODEL') or 'gpt-4o-mini',
+        },
     }
     return cfg
 
@@ -265,9 +428,9 @@ def _get_gemini_keys(cfg: dict) -> list:
     """Return all configured Gemini API keys (api_keys array or single api_key)."""
     g = cfg.get('gemini') or {}
     keys = g.get('api_keys') if isinstance(g.get('api_keys'), list) else None
-    if keys:
-        return [k for k in keys if k and k.strip()]
-    single = (g.get('api_key') or os.environ.get('GOOGLE_API_KEY') or os.environ.get('GEMINI_API_KEY') or '').strip()
+    if keys is not None:
+        return [k.strip() for k in keys if isinstance(k, str) and k.strip()]
+    single = str(g.get('api_key', os.environ.get('GOOGLE_API_KEY') or os.environ.get('GEMINI_API_KEY') or '') or '').strip()
     return [single] if single else []
 
 def _save_ai_config(cfg: dict) -> None:
@@ -275,6 +438,7 @@ def _save_ai_config(cfg: dict) -> None:
         # Preserve multi-key array + OpenRouter section (managed by Node server)
         g_in = cfg.get('gemini') or {}
         or_in = cfg.get('openrouter') or {}
+        oa_in = cfg.get('openai') or {}
         gemini_out = {
             'api_key': g_in.get('api_key') or '',
             'model': g_in.get('model') or 'gemini-1.5-flash'
@@ -289,6 +453,11 @@ def _save_ai_config(cfg: dict) -> None:
             sanitized['openrouter'] = {
                 'api_key': or_in.get('api_key') or '',
                 'model': or_in.get('model') or 'qwen/qwen2.5-vl-72b-instruct',
+            }
+        if oa_in.get('api_key') or oa_in.get('model'):
+            sanitized['openai'] = {
+                'api_key': oa_in.get('api_key') or '',
+                'model': oa_in.get('model') or 'gpt-4o-mini',
             }
         try:
             with open(AI_CONFIG_PATH, 'w', encoding='utf-8') as f:
@@ -481,20 +650,19 @@ def serve_html():
         return Response('CNC Costify AI backend running', mimetype='text/plain')
     return send_from_directory(BASE_DIR, 'CNC_Costify_AI_V6.html')
 
-# CORS for front-end origins (5000 for npm, 5500 for local preview)
+# CORS only for the trusted local desktop UI. Origin checks above also block
+# simple POSTs: withholding CORS alone would not prevent their side effects.
 @app.after_request
 def add_cors_headers(response):
     try:
         origin = request.headers.get('Origin', '')
     except Exception:
         origin = ''
-    allowed = {
-        'http://localhost:5000',
-        'http://localhost:5500',
-    }
-    response.headers['Access-Control-Allow-Origin'] = origin if origin in allowed else '*'
-    response.headers['Access-Control-Allow-Methods'] = 'GET,POST,OPTIONS'
-    response.headers['Access-Control-Allow-Headers'] = 'Content-Type'
+    if origin in _trusted_desktop_origins() and _is_trusted_desktop_request():
+        response.headers['Access-Control-Allow-Origin'] = origin
+        response.headers['Access-Control-Allow-Methods'] = 'GET,POST,OPTIONS'
+        response.headers['Access-Control-Allow-Headers'] = 'Content-Type'
+        response.vary.add('Origin')
     return response
 
 
@@ -505,7 +673,7 @@ def add_cors_headers(response):
 def api_health():
     try:
         try:
-            app.logger.info('ROUTE api_health invoked')
+            app.logger.debug('ROUTE api_health invoked')
         except Exception:
             pass
         return jsonify({
@@ -897,9 +1065,12 @@ def api_material_density():
             pass
         return jsonify({'ok': False, 'error': str(e)}), 500
 
-def _call_openrouter_chat(messages: list, system_text: str, api_key: str, model: str) -> str:
-    """Call OpenRouter chat completions API. Returns assistant text or raises."""
-    url = 'https://openrouter.ai/api/v1/chat/completions'
+def _call_openrouter_chat(messages: list, system_text: str, api_key: str, model: str, provider='openrouter') -> str:
+    """Call the selected compatible API only; never switch providers on error."""
+    if provider not in ('openrouter', 'openai'):
+        raise ValueError('Unsupported AI provider')
+    url = ('https://api.openai.com/v1/chat/completions' if provider == 'openai'
+           else 'https://openrouter.ai/api/v1/chat/completions')
     headers = {
         'Authorization': f'Bearer {api_key}',
         'Content-Type': 'application/json',
@@ -923,45 +1094,54 @@ def _call_openrouter_chat(messages: list, system_text: str, api_key: str, model:
     code, text = _http_post(url, headers=headers, json_body=payload, timeout=GEMINI_TIMEOUT_SECS, retries=1)
     obj = json.loads(text)
     if isinstance(obj, dict) and obj.get('error'):
-        raise RuntimeError(f"OpenRouter error: {obj['error'].get('message') or obj['error']}")
+        raise RuntimeError('Provider returned an error')
     choices = obj.get('choices') or []
     if not choices:
-        raise RuntimeError('OpenRouter returned no choices')
-    return (choices[0].get('message') or {}).get('content') or ''
+        raise RuntimeError('Provider returned no choices')
+    if choices[0].get('finish_reason') == 'length':
+        raise RuntimeError('Provider response was truncated')
+    content = (choices[0].get('message') or {}).get('content') or ''
+    if not isinstance(content, str) or not content.strip():
+        raise RuntimeError('Provider returned empty content')
+    return content
 
 
 @app.route('/api/chat', methods=['POST'])
 def api_chat_post():
     try:
         data = request.get_json(silent=True) or {}
-        provider = str(data.get('provider') or '').strip().lower() or None
+        provider = None
         messages = data.get('messages') or []
         domain = data.get('domain') or 'general'
 
         cfg = _load_ai_config()
-        if not provider:
-            provider = str(cfg.get('provider') or 'gemini').lower()
+        # Saved settings take precedence over a stale chat request. Snapshot all
+        # values before network work; desktop normally uses the Node endpoint.
+        provider = str(cfg.get('provider') or data.get('provider') or 'gemini').strip().lower()
+        provider = {'gpt': 'openai', 'or': 'openrouter', 'google': 'gemini'}.get(provider, provider)
+        if provider not in ('gemini', 'openrouter', 'openai'):
+            return jsonify({'ok': False, 'error': 'Unsupported AI provider — ตรวจสอบ Settings'}), 400
 
         system_text = _build_system_prompt(domain)
         gemini_keys = _get_gemini_keys(cfg)
-        or_cfg = cfg.get('openrouter') or {}
+        or_cfg = cfg.get(provider) or {}
         or_key = (or_cfg.get('api_key') or '').strip()
-        or_model = or_cfg.get('model') or 'qwen/qwen2.5-vl-72b-instruct'
+        or_model = or_cfg.get('model') or ('gpt-4o-mini' if provider == 'openai' else 'qwen/qwen2.5-vl-72b-instruct')
         gemini_model = (cfg.get('gemini') or {}).get('model') or 'gemini-1.5-flash'
 
-        # Direct OpenRouter request (provider='openrouter')
-        if provider in ('openrouter', 'or'):
+        # One selected provider/model; do not spend on another after a failure.
+        if provider in ('openrouter', 'openai'):
             if not or_key:
-                return jsonify({'ok': False, 'error': 'OpenRouter API key ไม่ถูกตั้งค่า — กรุณาไปที่ Settings'}), 400
+                return jsonify({'ok': False, 'error': f'{provider}: ยังไม่ได้ตั้งค่า API key — ตรวจสอบ Settings'}), 400
             try:
-                text = _call_openrouter_chat(messages, system_text, or_key, or_model)
-                return jsonify({'ok': True, 'text': text, '_provider': 'openrouter', '_model': or_model})
-            except Exception as e:
-                return jsonify({'ok': False, 'error': f'OpenRouter: {e}'}), 500
+                text = _call_openrouter_chat(messages, system_text, or_key, or_model, provider=provider)
+                return jsonify({'ok': True, 'text': text, '_provider': provider, '_model': or_model})
+            except Exception:
+                return jsonify({'ok': False, 'error': f'{provider}: Provider request failed — ตรวจสอบ Key/Model/โควตา ไม่มีการเปลี่ยน Provider อัตโนมัติ'}), 502
 
-        # Default path: try Gemini first (rotate through all keys), then OpenRouter fallback
-        if provider in ('gemini', 'google'):
-            if not gemini_keys and not or_key:
+        # Gemini key rotation remains within the saved provider/model.
+        if provider == 'gemini':
+            if not gemini_keys:
                 return jsonify({'ok': False,
                                 'error': 'ยังไม่ได้ตั้งค่า API key — กรุณาไปที่ Settings → ตั้งค่า API'}), 400
 
@@ -998,23 +1178,23 @@ def api_chat_post():
                     if status == 'NOT_FOUND' or code_ == 404:
                         try:
                             code, text = _gen('v1')
-                        except Exception as e2:
-                            last_gemini_err = f'Gemini key {key_idx+1}: {e2}'
+                        except Exception:
+                            last_gemini_err = 'Gemini model request failed'
                             continue
                     elif code_ in (429, 403, 400):  # quota/auth/bad-request → try next key
-                        last_gemini_err = f'Gemini key {key_idx+1} HTTP {code_}: {body[:120]}'
+                        last_gemini_err = f'Gemini HTTP {code_}'
                         continue
                     else:
-                        last_gemini_err = body or str(he)
+                        last_gemini_err = 'Gemini HTTP request failed'
                         break
                 except urllib.error.URLError as ue:
                     msg = str(getattr(ue, 'reason', ue))
-                    last_gemini_err = f'Gemini network: {msg}'
+                    last_gemini_err = 'Gemini network request failed'
                     if 'timed out' in msg.lower():
                         continue  # try next key
                     break
-                except Exception as e:
-                    last_gemini_err = f'Gemini: {e}'
+                except Exception:
+                    last_gemini_err = 'Gemini request failed'
                     break
                 # success — parse response
                 try:
@@ -1032,1650 +1212,18 @@ def api_chat_post():
                                     '_model': gemini_model, '_key_index': key_idx + 1})
                 last_gemini_err = 'Gemini returned empty response'
 
-            # All Gemini keys exhausted (or none) → try OpenRouter fallback
-            if or_key:
-                try:
-                    app.logger.warning(f'Gemini failed ({last_gemini_err}) → OpenRouter fallback ({or_model})')
-                except Exception:
-                    pass
-                try:
-                    text = _call_openrouter_chat(messages, system_text, or_key, or_model)
-                    return jsonify({'ok': True, 'text': text, '_provider': 'openrouter',
-                                    '_model': or_model, '_fallback_reason': str(last_gemini_err)[:200]})
-                except Exception as e:
-                    return jsonify({'ok': False,
-                                    'error': f'Gemini ใช้ไม่ได้ และ OpenRouter ก็ล้มเหลว: {e}'}), 500
-            # No fallback configured
             return jsonify({'ok': False,
-                            'error': f'Gemini ไม่ตอบสนอง: {last_gemini_err or "unknown"}. แนะนำตั้งค่า OpenRouter Fallback'}), 500
+                            'error': 'Gemini request failed — ตรวจสอบ Key/Model/โควตา ไม่มีการเปลี่ยน Provider อัตโนมัติ'}), 502
 
         else:
             return jsonify({'ok': False, 'error': f'Unknown provider: {provider}'}), 400
-    except Exception as e:
-        try:
-            app.logger.exception('api_chat_post failed')
-        except Exception:
-            pass
-        return jsonify({'ok': False, 'error': str(e)}), 500
-
-
-def compute_step_volume(filepath):
-    shape = _load_and_clean_step_shape(filepath)
-    total_volume = 0.0
-    exp = TopExp_Explorer(shape, TopAbs_SOLID)
-    has_solid = False
-    while exp.More():
-        solid = exp.Current()
-        has_solid = True
-        props = GProp_GProps()
-        brepgprop_VolumeProperties(solid, props)
-        total_volume += props.Mass()
-        exp.Next()
-    if not has_solid:
-        props = GProp_GProps()
-        brepgprop_VolumeProperties(shape, props)
-        total_volume = props.Mass()
-    return total_volume
-
-
-def compute_step_area(filepath):
-    shape = _load_and_clean_step_shape(filepath)
-    total_area = 0.0
-    exp = TopExp_Explorer(shape, TopAbs_SOLID)
-    has_solid = False
-    while exp.More():
-        solid = exp.Current()
-        has_solid = True
-        props = GProp_GProps()
-        brepgprop_SurfaceProperties(solid, props)
-        total_area += props.Mass()
-        exp.Next()
-    if not has_solid:
-        props = GProp_GProps()
-        brepgprop_SurfaceProperties(shape, props)
-        total_area = props.Mass()
-    return total_area
-
-
-def _load_and_clean_step_shape(filepath):
-    """Load STEP file, filter for solids, and apply unit heuristic scaling if needed."""
-    reader = STEPControl_Reader()
-    status = reader.ReadFile(filepath)
-    if status != IFSelect_RetDone:
-        raise RuntimeError('Failed to read STEP file')
-    reader.TransferRoots()
-    shape = reader.OneShape()
-
-    # Filter for solids
-    try:
-        from OCC.Core.TopoDS import TopoDS_Compound
-        from OCC.Core.BRep import BRep_Builder
-        from OCC.Core.TopExp import TopExp_Explorer
-        from OCC.Core.TopAbs import TopAbs_SOLID
-        
-        solid_compound = TopoDS_Compound()
-        builder = BRep_Builder()
-        builder.MakeCompound(solid_compound)
-        
-        exp = TopExp_Explorer(shape, TopAbs_SOLID)
-        has_solids = False
-        while exp.More():
-            has_solids = True
-            builder.Add(solid_compound, exp.Current())
-            exp.Next()
-            
-        if has_solids:
-            shape = solid_compound
     except Exception:
-        pass
+        # Raw HTTP exceptions can include API keys, request URLs and user text.
+        return jsonify({'ok': False, 'error': 'AI request failed — ตรวจสอบ Settings แล้วลองใหม่'}), 500
 
-    # Heuristic: Check for unit scaling issues (Meters vs Millimeters)
-    try:
-        from OCC.Core.Bnd import Bnd_Box
-        from OCC.Core.BRepBuilderAPI import BRepBuilderAPI_Transform
-        from OCC.Core.gp import gp_Trsf, gp_Pnt
 
-        bbox = Bnd_Box()
-        # Try function-form first (older OCC), fall back to class method (newer OCC)
-        try:
-            from OCC.Core.BRepBndLib import brepbndlib_Add
-            brepbndlib_Add(shape, bbox)
-        except (ImportError, AttributeError):
-            from OCC.Core.BRepBndLib import BRepBndLib
-            BRepBndLib.Add(shape, bbox)
-
-        xmin, ymin, zmin, xmax, ymax, zmax = bbox.Get()
-        dx = xmax - xmin
-        dy = ymax - ymin
-        dz = zmax - zmin
-        max_dim = max(dx, dy, dz)
-
-        logging.info(f"Unit heuristic check: Max dim = {max_dim:.2f}")
-
-        # Threshold: 50,000 mm (50 meters). CNC parts are rarely this big.
-        # If > 50m, and scaling by 0.001 brings it to > 1mm, assume it's a unit error.
-        if max_dim > 50000.0:
-            scaled_max = max_dim * 0.001
-            if 1.0 < scaled_max < 50000.0:
-                trsf = gp_Trsf()
-                trsf.SetScale(gp_Pnt(0, 0, 0), 0.001)
-                transformer = BRepBuilderAPI_Transform(shape, trsf)
-                shape = transformer.Shape()
-                logging.info(f"Unit heuristic: Scaled STEP shape by 0.001 (Max dim {max_dim:.2f} -> {scaled_max:.2f})")
-            else:
-                logging.info(f"Unit heuristic: Max dim {max_dim:.2f} too large but scaled {scaled_max:.2f} out of range")
-        else:
-            logging.info(f"Unit heuristic: Max dim {max_dim:.2f} within normal range")
-    except Exception as e:
-        logging.warning(f"Unit heuristic check failed: {e}")
-        import traceback
-        logging.warning(traceback.format_exc())
-
-    return shape
-
-
-def compute_step_stock_material(filepath, prefer_obb: bool = True):
-    """Compute stock material dimensions and volume from a STEP file using OBB when possible.
-    - Detect cylinder via cylindrical faces.
-    - Use oriented bounding box (OBB) for dimensions and cylinder length mapping when available.
-    - Fallback to axis-aligned bounding box (AABB) if OBB is not available.
-    """
-    import math
-    # two-decimal rounding helper for stock size fields
-    def _r2(x):
-        try:
-            return round(float(x), 2)
-        except Exception:
-            return x
-    # Load and clean shape (includes solid filtering and unit heuristic)
-    shape = _load_and_clean_step_shape(filepath)
-
-    # Ensure triangulation to improve OBB quality on some OCCT builds
-    try:
-        from OCC.Core.BRepMesh import BRepMesh_IncrementalMesh
-        # deflection ~0.5mm for typical parts; adjust as needed
-        BRepMesh_IncrementalMesh(shape, 0.5, True, 0.5, True)
-    except Exception:
-        pass
-
-    # Compute axis-aligned bounding box (AABB)
-    from OCC.Core.Bnd import Bnd_Box
-    try:
-        # Prefer function form for broad compatibility
-        from OCC.Core.BRepBndLib import brepbndlib_Add as _add_box
-        aabb_box = Bnd_Box()
-        _add_box(shape, aabb_box)
-    except Exception:
-        from OCC.Core.BRepBndLib import BRepBndLib
-        aabb_box = Bnd_Box()
-        BRepBndLib.Add(shape, aabb_box)
-    xmin, ymin, zmin, xmax, ymax, zmax = aabb_box.Get()
-    aabb_dx = float(xmax - xmin)
-    aabb_dy = float(ymax - ymin)
-    aabb_dz = float(zmax - zmin)
-
-    # Attempt oriented bounding box (OBB)
-    obb_available = False
-    obb_dims = (aabb_dx, aabb_dy, aabb_dz)
-    obb_axes = None
-    obb_center = None
-    try:
-        from OCC.Core.Bnd import Bnd_OBB
-        obb = Bnd_OBB()
-        try:
-            # Try class method first
-            from OCC.Core.BRepBndLib import BRepBndLib
-            # useTriangulation=True, useShapeTolerance=True for tighter OBB
-            BRepBndLib.AddOBB(shape, obb, True, True)
-        except Exception:
-            # Try function form
-            from OCC.Core.BRepBndLib import brepbndlib_AddOBB
-            brepbndlib_AddOBB(shape, obb, True, True)
-        # Extract half sizes and directions
-        w = 2.0 * float(obb.XHSize())
-        d = 2.0 * float(obb.YHSize())
-        h = 2.0 * float(obb.ZHSize())
-        # Directions (gp_Dir)
-        xdir = obb.XDirection()
-        ydir = obb.YDirection()
-        zdir = obb.ZDirection()
-        obb_axes = [
-            (float(xdir.X()), float(xdir.Y()), float(xdir.Z())),
-            (float(ydir.X()), float(ydir.Y()), float(ydir.Z())),
-            (float(zdir.X()), float(zdir.Y()), float(zdir.Z())),
-        ]
-        obb_dims = (w, d, h)
-        # Center (gp_Pnt)
-        c = obb.Center()
-        obb_center = (float(c.X()), float(c.Y()), float(c.Z()))
-        obb_available = True
-    except Exception:
-        obb_available = False
-
-    # Compute principal-axes-aligned extents using triangulated mesh points for robustness
-    principal_extents = None
-    principal_axes = None
-    try:
-        vprops = GProp_GProps()
-        brepgprop_VolumeProperties(shape, vprops)
-        pprops = vprops.PrincipalProperties()
-        axis1 = pprops.FirstAxisOfInertia()
-        axis2 = pprops.SecondAxisOfInertia()
-        axis3 = pprops.ThirdAxisOfInertia()
-        v1 = (float(axis1.X()), float(axis1.Y()), float(axis1.Z()))
-        v2 = (float(axis2.X()), float(axis2.Y()), float(axis2.Z()))
-        v3 = (float(axis3.X()), float(axis3.Y()), float(axis3.Z()))
-        # Normalize principal axes to unit vectors
-        def _norm(v):
-            import math as _m
-            n = _m.sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]) or 1.0
-            return (v[0]/n, v[1]/n, v[2]/n)
-        v1 = _norm(v1)
-        v2 = _norm(v2)
-        v3 = _norm(v3)
-        principal_axes = [v1, v2, v3]
-
-        # Gather triangulation nodes from all faces
-        from OCC.Core.TopAbs import TopAbs_FACE
-        from OCC.Core.TopExp import TopExp_Explorer as _TopExpExplorer
-        from OCC.Core.BRep import BRep_Tool
-        from OCC.Core.TopLoc import TopLoc_Location
-        from OCC.Core.gp import gp_Pnt
-
-        mins = [float('inf'), float('inf'), float('inf')]
-        maxs = [float('-inf'), float('-inf'), float('-inf')]
-        any_node = False
-        exp_faces2 = _TopExpExplorer(shape, TopAbs_FACE)
-        while exp_faces2.More():
-            face = exp_faces2.Current()
-            loc = TopLoc_Location()
-            tri = BRep_Tool.Triangulation(face, loc)
-            if tri:
-                nb = int(tri.NbNodes())
-                # Location transform
-                trsf = loc.Transformation()
-                nodes = tri.Nodes()
-                for i in range(1, nb + 1):
-                    n = nodes.Value(i)
-                    p = gp_Pnt(float(n.X()), float(n.Y()), float(n.Z()))
-                    try:
-                        p.Transform(trsf)
-                    except Exception:
-                        pass
-                    x, y, z = float(p.X()), float(p.Y()), float(p.Z())
-                    # Project to principal axes
-                    u1 = x*v1[0] + y*v1[1] + z*v1[2]
-                    u2 = x*v2[0] + y*v2[1] + z*v2[2]
-                    u3 = x*v3[0] + y*v3[1] + z*v3[2]
-                    if u1 < mins[0]: mins[0] = u1
-                    if u2 < mins[1]: mins[1] = u2
-                    if u3 < mins[2]: mins[2] = u3
-                    if u1 > maxs[0]: maxs[0] = u1
-                    if u2 > maxs[1]: maxs[1] = u2
-                    if u3 > maxs[2]: maxs[2] = u3
-                    any_node = True
-            exp_faces2.Next()
-        if any_node:
-            w = float(maxs[0] - mins[0])
-            d = float(maxs[1] - mins[1])
-            h = float(maxs[2] - mins[2])
-            principal_extents = (w, d, h)
-    except Exception:
-        principal_extents = None
-
-    # Derive face-aligned orthonormal axes from dominant planar faces and compute OBB extents
-    face_axes = None
-    face_extents = None
-    face_dominant_thickness = None
-    try:
-        from OCC.Core.TopAbs import TopAbs_FACE as _TA_FACE
-        from OCC.Core.TopExp import TopExp_Explorer as _TE_Explorer
-        from OCC.Core.BRepAdaptor import BRepAdaptor_Surface as _BRepAdaptorSurface
-        from OCC.Core.GeomAbs import GeomAbs_Plane
-        from OCC.Core.BRepGProp import brepgprop_SurfaceProperties as _surfProps
-
-        def _normalize(v):
-            import math as _m
-            n = _m.sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]) or 1.0
-            return (v[0]/n, v[1]/n, v[2]/n)
-        def _dot(a,b):
-            return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]
-        def _cross(a,b):
-            return (a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0])
-
-        # Cluster planar face normals by direction (treat +/- as same)
-        groups = []  # list of dicts: {'n': rep_normal, 'area': total_area}
-        cos_tol = 0.984  # ~10° tolerance for grouping
-        exp_faces_f = _TE_Explorer(shape, _TA_FACE)
-        while exp_faces_f.More():
-            face = exp_faces_f.Current()
-            try:
-                surf = _BRepAdaptorSurface(face)
-                if surf.GetType() == GeomAbs_Plane:
-                    pln = surf.Plane()
-                    ndir = pln.Axis().Direction()
-                    n = _normalize((float(ndir.X()), float(ndir.Y()), float(ndir.Z())))
-                    # canonicalize sign so n and -n group together
-                    if n[2] < 0 or (n[2] == 0 and (n[1] < 0 or (n[1] == 0 and n[0] < 0))):
-                        n = (-n[0], -n[1], -n[2])
-                    # area of face
-                    gp = GProp_GProps()
-                    _surfProps(face, gp)
-                    area = float(gp.Mass())
-                    # assign to nearest group
-                    assigned = False
-                    for g in groups:
-                        d = abs(_dot(n, g['n']))
-                        if d >= cos_tol:
-                            g['area'] += area
-                            assigned = True
-                            break
-                    if not assigned:
-                        groups.append({'n': n, 'area': area})
-            except Exception:
-                pass
-            exp_faces_f.Next()
-
-        # Pick z-axis as the most dominant planar normal
-        groups_sorted = sorted(groups, key=lambda g: g['area'], reverse=True)
-        if groups_sorted:
-            z_axis = _normalize(groups_sorted[0]['n'])
-            # pick x-axis as the most dominant group roughly perpendicular to z
-            x_axis = None
-            for g in groups_sorted[1:]:
-                nd = _normalize(g['n'])
-                if abs(_dot(nd, z_axis)) <= 0.20:  # ~78–102°
-                    x_axis = nd
-                    break
-            # fallback: use a principal axis perpendicular to z
-            if x_axis is None and principal_axes is not None:
-                cands = sorted(principal_axes, key=lambda v: abs(_dot(v, z_axis)))
-                if cands:
-                    x_axis = _normalize(cands[0])
-            # if still none, pick any orthogonal vector
-            if x_axis is None:
-                # choose a vector not colinear with z
-                import math as _m
-                tmp = (1.0, 0.0, 0.0) if abs(z_axis[0]) < 0.9 else (0.0, 1.0, 0.0)
-                x_axis = _normalize(_cross(tmp, z_axis))
-            # y = z × x to ensure orthonormal basis
-            y_axis = _normalize(_cross(z_axis, x_axis))
-            # re-orthogonalize x = y × z
-            x_axis = _normalize(_cross(y_axis, z_axis))
-            face_axes = [x_axis, y_axis, z_axis]
-
-            # Project triangulation nodes onto face_axes to compute extents
-            from OCC.Core.TopLoc import TopLoc_Location
-            from OCC.Core.BRep import BRep_Tool
-            from OCC.Core.gp import gp_Pnt
-            mins = [float('inf'), float('inf'), float('inf')]
-            maxs = [float('-inf'), float('-inf'), float('-inf')]
-            any_node2 = False
-            exp_faces_pts = _TE_Explorer(shape, _TA_FACE)
-            while exp_faces_pts.More():
-                face = exp_faces_pts.Current()
-                loc = TopLoc_Location()
-                tri = BRep_Tool.Triangulation(face, loc)
-                if tri:
-                    trsf = loc.Transformation()
-                    nodes = tri.Nodes()
-                    nb = int(tri.NbNodes())
-                    for i in range(1, nb+1):
-                        nnode = nodes.Value(i)
-                        p = gp_Pnt(float(nnode.X()), float(nnode.Y()), float(nnode.Z()))
-                        try:
-                            p.Transform(trsf)
-                        except Exception:
-                            pass
-                        x, y, z = float(p.X()), float(p.Y()), float(p.Z())
-                        u1 = x*x_axis[0] + y*x_axis[1] + z*x_axis[2]
-                        u2 = x*y_axis[0] + y*y_axis[1] + z*y_axis[2]
-                        u3 = x*z_axis[0] + y*z_axis[1] + z*z_axis[2]
-                        if u1 < mins[0]: mins[0] = u1
-                        if u2 < mins[1]: mins[1] = u2
-                        if u3 < mins[2]: mins[2] = u3
-                        if u1 > maxs[0]: maxs[0] = u1
-                        if u2 > maxs[1]: maxs[1] = u2
-                        if u3 > maxs[2]: maxs[2] = u3
-                        any_node2 = True
-                exp_faces_pts.Next()
-            if any_node2:
-                face_extents = (float(maxs[0]-mins[0]), float(maxs[1]-mins[1]), float(maxs[2]-mins[2]))
-                z_min_proj = float(mins[2])
-                z_max_proj = float(maxs[2])
-
-            # Measure dominant thickness using largest-area parallel planar faces aligned with z_axis
-            try:
-                from OCC.Core.BRepAdaptor import BRepAdaptor_Surface as _BRepAdaptorSurface2
-                from OCC.Core.GeomAbs import GeomAbs_Plane as _GA_Plane2
-                from OCC.Core.BRepGProp import brepgprop_SurfaceProperties as _surfProps2
-                from OCC.Core.GProp import GProp_GProps as _GProps2
-                import math as _m
-
-                # Collect planar faces aligned with z_axis and compute plane offsets along z_axis
-                faces_info = []  # (area, offset_s, sign)
-                exp_faces_z = _TE_Explorer(shape, _TA_FACE)
-                while exp_faces_z.More():
-                    fz = exp_faces_z.Current()
-                    try:
-                        srf = _BRepAdaptorSurface2(fz)
-                        if srf.GetType() == _GA_Plane2:
-                            pln = srf.Plane()
-                            ndir = pln.Axis().Direction()
-                            nvec = _normalize((float(ndir.X()), float(ndir.Y()), float(ndir.Z())))
-                            dotz = _dot(nvec, z_axis)
-                            if abs(dotz) >= 0.985:  # ~10° within z_axis
-                                # area
-                                gp2 = _GProps2()
-                                _surfProps2(fz, gp2)
-                                area = float(gp2.Mass())
-                                # plane reference point
-                                p0 = pln.Location()
-                                s_off = float(p0.X())*z_axis[0] + float(p0.Y())*z_axis[1] + float(p0.Z())*z_axis[2]
-                                sign = 1 if dotz >= 0 else -1
-                                faces_info.append((area, s_off, sign))
-                    except Exception:
-                        pass
-                    exp_faces_z.Next()
-
-                if faces_info:
-                    # Group by offset with tolerance to merge coplanar patches
-                    tol = 0.20  # mm
-                    def _group_by_offset(entries):
-                        groups = []  # (total_area, s_mean, members)
-                        for (a, s, sign, face_obj) in entries:
-                            placed = False
-                            for g in groups:
-                                if abs(s - g[1]) <= tol:
-                                    # running mean weighted by area
-                                    ta = g[0] + a
-                                    g[1] = (g[1]*g[0] + s*a)/max(ta, 1e-9)
-                                    g[0] = ta
-                                    g[2].append((a, s, sign, face_obj))
-                                    placed = True
-                                    break
-                            if not placed:
-                                groups.append([a, s, [(a, s, sign, face_obj)]])
-                        # sort by area desc
-                        groups.sort(key=lambda x: x[0], reverse=True)
-                        return groups
-
-                    # split entries by normal sign (no face refs needed)
-                    top_entries = [(a, s, sign, None) for (a, s, sign) in faces_info if sign > 0]
-                    bot_entries = [(a, s, sign, None) for (a, s, sign) in faces_info if sign < 0]
-
-                    # We need actual face objects; re-scan assigning faces to entries
-                    if not top_entries or not bot_entries:
-                        pass
-                    else:
-                        # Build groups
-                        gtop = _group_by_offset(top_entries)
-                        gbot = _group_by_offset(bot_entries)
-                        if gtop and gbot:
-                            # Prefer groups near the external extremes of z projection
-                            ext_tol = 0.50  # mm window near extremes
-                            # find top group closest to z_max_proj
-                            top_area, top_s, top_members = min(
-                                gtop,
-                                key=lambda g: abs(g[1] - z_max_proj)
-                            ) if 'z_max_proj' in locals() else gtop[0]
-                            # find bottom group closest to z_min_proj
-                            bot_area, bot_s, bot_members = min(
-                                gbot,
-                                key=lambda g: abs(g[1] - z_min_proj)
-                            ) if 'z_min_proj' in locals() else gbot[0]
-
-                            # If they are not close to extremes within tolerance, fallback to largest-area groups
-                            if 'z_max_proj' in locals() and abs(top_s - z_max_proj) > ext_tol:
-                                top_area, top_s, top_members = gtop[0]
-                            if 'z_min_proj' in locals() and abs(bot_s - z_min_proj) > ext_tol:
-                                bot_area, bot_s, bot_members = gbot[0]
-
-                            if top_area > 0 and bot_area > 0:
-                                face_dominant_thickness = float(top_s - bot_s)
-                                if face_dominant_thickness <= 0:
-                                    face_dominant_thickness = None
-            except Exception:
-                face_dominant_thickness = None
-    except Exception:
-        face_axes = None
-        face_extents = None
-        face_dominant_thickness = None
-
-    # If principal extents are available, refine the thinnest dimension using large parallel planar faces
-    refined_thickness = None
-    thin_axis_index = None
-    if principal_extents is not None and principal_axes is not None:
-        try:
-            # Identify thin axis
-            dims_axes = list(principal_extents)
-            thin_axis_index = int(min(range(3), key=lambda i: dims_axes[i]))
-            thin_axis = principal_axes[thin_axis_index]
-
-            # Scan faces to collect large planar faces aligned with thin axis
-            from OCC.Core.TopAbs import TopAbs_FACE
-            from OCC.Core.TopExp import TopExp_Explorer as _TopExpExplorer
-            from OCC.Core.BRepAdaptor import BRepAdaptor_Surface as _BRepAdaptorSurface
-            from OCC.Core.GeomAbs import GeomAbs_Plane
-            from OCC.Core.BRepGProp import brepgprop_SurfaceProperties as _surfProps
-            import math as _m
-
-            aligned = []  # list of (area, s_avg, s_min, s_max, sign)
-            aligned_faces = []  # list of dicts with face refs and metrics
-            exp_faces3 = _TopExpExplorer(shape, TopAbs_FACE)
-            while exp_faces3.More():
-                face = exp_faces3.Current()
-                try:
-                    surf = _BRepAdaptorSurface(face)
-                    if surf.GetType() == GeomAbs_Plane:
-                        pln = surf.Plane()
-                        # Plane normal
-                        n = pln.Axis().Direction()
-                        nvec = (float(n.X()), float(n.Y()), float(n.Z()))
-                        dot = abs(nvec[0]*thin_axis[0] + nvec[1]*thin_axis[1] + nvec[2]*thin_axis[2])
-                        # Accept faces whose normals align with thin axis within ~11.5° (cos>=0.98)
-                        if dot >= 0.98:
-                            # Face area
-                            gp = GProp_GProps()
-                            _surfProps(face, gp)
-                            area = float(gp.Mass())
-                            # Compute offsets from triangulation nodes projected along the face normal
-                            from OCC.Core.TopLoc import TopLoc_Location as _TopLocLocation
-                            from OCC.Core.BRep import BRep_Tool as _BRepTool
-                            from OCC.Core.BRepMesh import BRepMesh_IncrementalMesh as _IncMesh
-                            from OCC.Core.gp import gp_Pnt as _gp_Pnt
-
-                            s_vals = []
-                            try:
-                                _loc = _TopLocLocation()
-                                tri = _BRepTool.Triangulation(face, _loc)
-                                if tri is None:
-                                    try:
-                                        _msh = _IncMesh(shape, 0.15)
-                                        _msh.Perform()
-                                        tri = _BRepTool.Triangulation(face, _loc)
-                                    except Exception:
-                                        tri = None
-                                if tri is not None:
-                                    trsf = _loc.Transformation()
-                                    # Try Nodes() first
-                                    try:
-                                        nodes = tri.Nodes()
-                                        nb = int(nodes.Length())
-                                        for i in range(1, nb + 1):
-                                            _p = nodes.Value(i)
-                                            p = _gp_Pnt(float(_p.X()), float(_p.Y()), float(_p.Z()))
-                                            try:
-                                                p.Transform(trsf)
-                                            except Exception:
-                                                pass
-                                            sx, sy, sz = float(p.X()), float(p.Y()), float(p.Z())
-                                            s_vals.append(sx*nvec[0] + sy*nvec[1] + sz*nvec[2])
-                                    except Exception:
-                                        try:
-                                            nb = int(tri.NbNodes())
-                                            for i in range(1, nb + 1):
-                                                _p = tri.Node(i)
-                                                p = _gp_Pnt(float(_p.X()), float(_p.Y()), float(_p.Z()))
-                                                try:
-                                                    p.Transform(trsf)
-                                                except Exception:
-                                                    pass
-                                                sx, sy, sz = float(p.X()), float(p.Y()), float(p.Z())
-                                                s_vals.append(sx*nvec[0] + sy*nvec[1] + sz*nvec[2])
-                                        except Exception:
-                                            pass
-                            except Exception:
-                                pass
-                            if s_vals:
-                                s_min = float(min(s_vals))
-                                s_max = float(max(s_vals))
-                                s_avg = (s_min + s_max) * 0.5
-                            else:
-                                # Fallback to plane location if triangulation unavailable
-                                loc = pln.Location()
-                                s_avg = float(loc.X())*nvec[0] + float(loc.Y())*nvec[1] + float(loc.Z())*nvec[2]
-                                s_min = s_avg
-                                s_max = s_avg
-                            true_dot = (nvec[0]*thin_axis[0] + nvec[1]*thin_axis[1] + nvec[2]*thin_axis[2])
-                            sign = 1 if true_dot >= 0 else -1
-                            aligned.append((area, s_avg, s_min, s_max, sign))
-                            aligned_faces.append({
-                                'face': face,
-                                'area': area,
-                                'sign': sign,
-                                's_avg': s_avg,
-                                's_min': s_min,
-                                's_max': s_max,
-                            })
-                except Exception:
-                    pass
-                exp_faces3.Next()
-
-            if len(aligned) >= 2:
-                # Separate into top/bottom by normal sign relative to thin axis
-                top = [(area, s_avg, s_min, s_max) for (area, s_avg, s_min, s_max, sign) in aligned if sign > 0]
-                bottom = [(area, s_avg, s_min, s_max) for (area, s_avg, s_min, s_max, sign) in aligned if sign < 0]
-
-                def _group_by_offset(items, tol=0.10):
-                    groups = []  # (sum_area, avg_offset, min_offset, max_offset)
-                    for area, s_avg, s_min, s_max in items:
-                        placed = False
-                        for i in range(len(groups)):
-                            g_area, g_s, g_min, g_max = groups[i]
-                            if abs(s_avg - g_s) <= tol:
-                                new_area = g_area + area
-                                new_s = (g_s * g_area + s_avg * area) / max(new_area, 1e-9)
-                                groups[i] = (new_area, new_s, min(g_min, s_min), max(g_max, s_max))
-                                placed = True
-                                break
-                        if not placed:
-                            groups.append((area, s_avg, s_min, s_max))
-                    groups.sort(key=lambda x: x[0], reverse=True)
-                    return groups
-
-                top_groups = _group_by_offset(top)
-                bottom_groups = _group_by_offset(bottom)
-
-                if top_groups and bottom_groups:
-                    g_top_area, g_top_s, g_top_min, g_top_max = top_groups[0]
-                    g_bot_area, g_bot_s, g_bot_min, g_bot_max = bottom_groups[0]
-                    if g_top_area > 0 and g_bot_area > 0:
-                        # Measure using extremes from dominant groups
-                        delta = float(g_top_max - g_bot_min)
-                        if delta >= 0.1:
-                            refined_thickness = delta
-                    else:
-                        # Fallback: cross-pair among top 2 per side and pick max separation
-                        candidates = []
-                        for (a1, s1, m1, M1) in top_groups[:2]:
-                            for (a2, s2, m2, M2) in bottom_groups[:2]:
-                                if a1 > 0 and a2 > 0:
-                                    candidates.append(float(M1 - m2))
-                        if candidates:
-                            refined_thickness = max(candidates)
-                # Absolute fallback combining all planes if one side missing
-                if refined_thickness is None:
-                    # Use extremes across all aligned planar faces
-                    all_groups = _group_by_offset([(a, s_avg, s_min, s_max) for (a, s_avg, s_min, s_max, _) in aligned])
-                    mins = [g[2] for g in all_groups[:4] if len(all_groups) >= 1]
-                    maxs = [g[3] for g in all_groups[:4] if len(all_groups) >= 1]
-                    if mins and maxs:
-                        refined_thickness = float(max(maxs) - min(mins))
-                if refined_thickness <= 0:
-                    refined_thickness = None
-
-            # Exact/extracted distance between largest parallel outer faces (robust thickness)
-            try:
-                if aligned_faces:
-                    max_area = max(e['area'] for e in aligned_faces)
-                    # Keep only faces with substantial area (ignore small internal patches)
-                    area_cut = max_area * 0.30
-                    top_candidates = [e for e in aligned_faces if e['sign'] > 0 and e['area'] >= area_cut]
-                    bot_candidates = [e for e in aligned_faces if e['sign'] < 0 and e['area'] >= area_cut]
-                    if top_candidates and bot_candidates:
-                        # Use extreme offsets along the thin axis across dominant faces
-                        t_extreme = float(max(e['s_max'] for e in top_candidates) - min(e['s_min'] for e in bot_candidates))
-                        if t_extreme > 0.0:
-                            refined_thickness = t_extreme
-                        else:
-                            # Fallback to geometric distance in case extremes fail
-                            try:
-                                top_sel = sorted(top_candidates, key=lambda e: (e['area'], e['s_max']), reverse=True)[0]
-                                bot_sel = sorted(bot_candidates, key=lambda e: (e['area'], -e['s_min']), reverse=True)[0]
-                                from OCC.Core.BRepExtrema import BRepExtrema_DistShapeShape
-                                dss = BRepExtrema_DistShapeShape(top_sel['face'], bot_sel['face'])
-                                dss.Perform()
-                                if dss.IsDone():
-                                    dist_val = float(dss.Value())
-                                    if dist_val > 0.0:
-                                        refined_thickness = dist_val
-                            except Exception:
-                                pass
-            except Exception:
-                pass
-            # Mesh-based reference points thickness (project triangulation nodes along thin axis)
-            try:
-                from OCC.Core.BRepMesh import BRepMesh_IncrementalMesh
-                from OCC.Core.BRep import BRep_Tool as _BRepTool
-                from OCC.Core.TopLoc import TopLoc_Location as _TopLocLocation
-                from OCC.Core.TopAbs import TopAbs_FACE as _TA_FACE
-                from OCC.Core.TopExp import TopExp_Explorer as _TE_Explorer
-                from OCC.Core.BRepAdaptor import BRepAdaptor_Surface as _BRepAdaptorSurface
-                from OCC.Core.GeomAbs import GeomAbs_Plane
-                from OCC.Core.gp import gp_Pnt as _gp_Pnt
-
-                # Triangulate with a moderate deflection to sample points
-                try:
-                    _mesher = BRepMesh_IncrementalMesh(shape, 0.20)
-                    _mesher.Perform()
-                except Exception:
-                    pass
-
-                exp_faces_m = _TE_Explorer(shape, _TA_FACE)
-                min_s = None
-                max_s = None
-                while exp_faces_m.More():
-                    f = exp_faces_m.Current()
-                    try:
-                        # Only consider planar faces whose normals align with thin axis
-                        try:
-                            _surf = _BRepAdaptorSurface(f)
-                            if _surf.GetType() != GeomAbs_Plane:
-                                raise RuntimeError('skip non-plane')
-                            _pln = _surf.Plane()
-                            _dn = _pln.Axis().Direction()
-                            _nvec = (float(_dn.X()), float(_dn.Y()), float(_dn.Z()))
-                            _dot = abs(_nvec[0]*thin_axis[0] + _nvec[1]*thin_axis[1] + _nvec[2]*thin_axis[2])
-                            if _dot < 0.98:
-                                raise RuntimeError('skip misaligned plane')
-                        except Exception:
-                            # If surface interrogation fails, skip this face from mesh projection
-                            raise
-
-                        loc = _TopLocLocation()
-                        tri = _BRepTool.Triangulation(f, loc)
-                        if tri is not None:
-                            trsf = loc.Transformation()
-                            # Prefer direct node access when available
-                            try:
-                                nodes = tri.Nodes()
-                                nb = int(nodes.Length())
-                                for i in range(1, nb + 1):
-                                    _p = nodes.Value(i)
-                                    p = _gp_Pnt(float(_p.X()), float(_p.Y()), float(_p.Z()))
-                                    try:
-                                        p.Transform(trsf)
-                                    except Exception:
-                                        pass
-                                    sx, sy, sz = float(p.X()), float(p.Y()), float(p.Z())
-                                    s = sx*thin_axis[0] + sy*thin_axis[1] + sz*thin_axis[2]
-                                    if min_s is None or s < min_s:
-                                        min_s = s
-                                    if max_s is None or s > max_s:
-                                        max_s = s
-                            except Exception:
-                                # Fallback using NbNodes/Node accessors
-                                try:
-                                    nb = int(tri.NbNodes())
-                                    for i in range(1, nb + 1):
-                                        _p = tri.Node(i)
-                                        p = _gp_Pnt(float(_p.X()), float(_p.Y()), float(_p.Z()))
-                                        try:
-                                            p.Transform(trsf)
-                                        except Exception:
-                                            pass
-                                        sx, sy, sz = float(p.X()), float(p.Y()), float(p.Z())
-                                        s = sx*thin_axis[0] + sy*thin_axis[1] + sz*thin_axis[2]
-                                        if min_s is None or s < min_s:
-                                            min_s = s
-                                        if max_s is None or s > max_s:
-                                            max_s = s
-                                except Exception:
-                                    pass
-                    except Exception:
-                        pass
-                    exp_faces_m.Next()
-
-                if min_s is not None and max_s is not None and max_s > min_s:
-                    mesh_thickness = float(max_s - min_s)
-                    # Use mesh-based measurement only if planar grouping failed or disagrees notably
-                    if refined_thickness is None or abs(mesh_thickness - refined_thickness) > 0.2:
-                        refined_thickness = mesh_thickness
-            except Exception:
-                pass
-        except Exception:
-            refined_thickness = None
-
-        # Histogram-based nominal thickness (robust to small local bosses/ribs)
-        hist_thickness = None
-        try:
-            if thin_axis_index is not None:
-                # Collect projected coordinates s along thin_axis from triangulation nodes of planar faces
-                from OCC.Core.TopAbs import TopAbs_FACE as _TA_FACE_H
-                from OCC.Core.TopExp import TopExp_Explorer as _TE_Explorer_H
-                from OCC.Core.BRep import BRep_Tool as _BRepTool_H
-                from OCC.Core.TopLoc import TopLoc_Location as _TopLocLocation_H
-                from OCC.Core.BRepAdaptor import BRepAdaptor_Surface as _BRepAdaptorSurface_H
-                from OCC.Core.GeomAbs import GeomAbs_Plane as _GeomAbs_Plane_H
-                from OCC.Core.gp import gp_Pnt as _gp_Pnt_H
-                import math as _m
-
-                s_vals = []
-                exp_faces_h = _TE_Explorer_H(shape, _TA_FACE_H)
-                while exp_faces_h.More():
-                    f = exp_faces_h.Current()
-                    try:
-                        _surf = _BRepAdaptorSurface_H(f)
-                        if _surf.GetType() != _GeomAbs_Plane_H:
-                            raise RuntimeError('skip non-plane')
-                        _pln = _surf.Plane()
-                        _dn = _pln.Axis().Direction()
-                        _nvec = (float(_dn.X()), float(_dn.Y()), float(_dn.Z()))
-                        _dot = abs(_nvec[0]*thin_axis[0] + _nvec[1]*thin_axis[1] + _nvec[2]*thin_axis[2])
-                        if _dot < 0.98:
-                            raise RuntimeError('skip misaligned plane')
-
-                        loc = _TopLocLocation_H()
-                        tri = _BRepTool_H.Triangulation(f, loc)
-                        if tri is not None:
-                            trsf = loc.Transformation()
-                            try:
-                                nodes = tri.Nodes()
-                                nb = int(nodes.Length())
-                                for i in range(1, nb + 1):
-                                    _p = nodes.Value(i)
-                                    p = _gp_Pnt_H(float(_p.X()), float(_p.Y()), float(_p.Z()))
-                                    try:
-                                        p.Transform(trsf)
-                                    except Exception:
-                                        pass
-                                    sx, sy, sz = float(p.X()), float(p.Y()), float(p.Z())
-                                    s_vals.append(sx*thin_axis[0] + sy*thin_axis[1] + sz*thin_axis[2])
-                            except Exception:
-                                try:
-                                    nb = int(tri.NbNodes())
-                                    for i in range(1, nb + 1):
-                                        _p = tri.Node(i)
-                                        p = _gp_Pnt_H(float(_p.X()), float(_p.Y()), float(_p.Z()))
-                                        try:
-                                            p.Transform(trsf)
-                                        except Exception:
-                                            pass
-                                        sx, sy, sz = float(p.X()), float(p.Y()), float(p.Z())
-                                        s_vals.append(sx*thin_axis[0] + sy*thin_axis[1] + sz*thin_axis[2])
-                                except Exception:
-                                    pass
-                    except Exception:
-                        pass
-                    exp_faces_h.Next()
-
-                if len(s_vals) >= 100:
-                    s_min = float(min(s_vals))
-                    s_max = float(max(s_vals))
-                    span = s_max - s_min
-                    if span > 1.0:
-                        # Build histogram and smooth
-                        bin_size = 0.25  # mm
-                        bins = max(10, int(_m.ceil(span / bin_size)))
-                        counts = [0] * bins
-                        for s in s_vals:
-                            idx = int(_m.floor((s - s_min) / bin_size))
-                            if 0 <= idx < bins:
-                                counts[idx] += 1
-                        # 3-bin moving average smoothing
-                        smooth = counts[:]
-                        for i in range(bins):
-                            acc = counts[i]
-                            if i > 0:
-                                acc += counts[i-1]
-                            if i+1 < bins:
-                                acc += counts[i+1]
-                            smooth[i] = acc / 3.0
-                        # Pick left and right peaks (near extremes) to avoid internal features
-                        left_range = max(3, int(bins * 0.25))
-                        right_start = max(left_range, int(bins * 0.75))
-                        left_idx = max(range(left_range), key=lambda i: smooth[i])
-                        right_idx = max(range(right_start, bins), key=lambda i: smooth[i])
-                        s_left = s_min + (left_idx + 0.5) * bin_size
-                        s_right = s_min + (right_idx + 0.5) * bin_size
-                        cand = abs(s_right - s_left)
-                        if cand > 0.5:
-                            hist_thickness = cand
-        except Exception:
-            hist_thickness = None
-
-    # Detect cylinder by scanning faces
-    from OCC.Core.TopAbs import TopAbs_FACE
-    from OCC.Core.TopExp import TopExp_Explorer
-    from OCC.Core.BRepAdaptor import BRepAdaptor_Surface
-    from OCC.Core.GeomAbs import GeomAbs_Cylinder
-
-    exp_faces = TopExp_Explorer(shape, TopAbs_FACE)
-    cylinder_radius = None
-    cylinder_axis_dir = None
-    cylinder_area = 0.0
-    # Compute total surface area
-    try:
-        gp_total = GProp_GProps()
-        brepgprop_SurfaceProperties(shape, gp_total)
-        total_surface_area = float(gp_total.Mass())
-    except Exception:
-        total_surface_area = None
-
-    # Group cylindrical faces by axis, then choose cluster with maximum radius
-    cyl_faces = []  # [{'radius': r, 'axis': (ux,uy,uz), 'area': a, 'axis_pt': (x,y,z)}]
-    while exp_faces.More():
-        shape_face = exp_faces.Current()
-        try:
-            surf = BRepAdaptor_Surface(shape_face)
-            if surf.GetType() == GeomAbs_Cylinder:
-                cyl = surf.Cylinder()
-                r = float(cyl.Radius())
-                ax1 = cyl.Axis()
-                d = ax1.Direction()
-                # normalize axis direction
-                ux, uy, uz = float(d.X()), float(d.Y()), float(d.Z())
-                norm = (ux*ux + uy*uy + uz*uz) ** 0.5 or 1.0
-                axu = (ux / norm, uy / norm, uz / norm)
-                loc = ax1.Location()
-                axis_pt = (float(loc.X()), float(loc.Y()), float(loc.Z()))
-                # face area
-                gp_face = GProp_GProps()
-                brepgprop_SurfaceProperties(shape_face, gp_face)
-                f_area = float(gp_face.Mass())
-                cyl_faces.append({'radius': r, 'axis': axu, 'area': f_area, 'axis_pt': axis_pt})
-        except Exception:
-            pass
-        exp_faces.Next()
-
-    # Cluster faces by axis similarity (ignore sign), aggregate area, pick max radius per cluster
-    clusters = []  # [{'rep_axis': (x,y,z), 'total_area': a, 'max_radius': r}]
-    def _dot(a, b):
-        return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]
-    for f in cyl_faces:
-        placed = False
-        for c in clusters:
-            # axis similarity: allow opposite directions as same axis
-            sim = abs(_dot(f['axis'], c['rep_axis']))
-            if sim >= 0.98:
-                c['total_area'] += f['area']
-                if f['radius'] > c['max_radius']:
-                    c['max_radius'] = f['radius']
-                placed = True
-                break
-        if not placed:
-            clusters.append({'rep_axis': f['axis'], 'total_area': f['area'], 'max_radius': f['radius']})
-
-    cylinder_axis_point = None
-    if clusters:
-        # choose cluster with largest radius; outer stock should dominate
-        best = sorted(clusters, key=lambda c: c['max_radius'], reverse=True)[0]
-        cylinder_axis_dir = best['rep_axis']
-        cylinder_area = best['total_area']
-        # pick axis point from face with largest radius in this cluster
-        import math as _m
-        tol = 1e-6
-        candidates = [f for f in cyl_faces if abs(_dot(f['axis'], cylinder_axis_dir)) >= 0.98]
-        if candidates:
-            best_face = sorted(candidates, key=lambda f: f['radius'], reverse=True)[0]
-            cylinder_radius = best_face['radius']
-            cylinder_axis_point = best_face.get('axis_pt')
-        else:
-            cylinder_radius = best['max_radius']
-
-    result = {
-        'bbox_mm': {
-            'width_mm': aabb_dx,
-            'depth_mm': aabb_dy,
-            'height_mm': aabb_dz,
-        }
-    }
-    if obb_available:
-        result['obb_mm'] = {
-            'width_mm': obb_dims[0],
-            'depth_mm': obb_dims[1],
-            'height_mm': obb_dims[2],
-        }
-
-    if cylinder_radius is not None and cylinder_axis_dir is not None:
-        # Measure cylinder length by projecting triangulation nodes along cylinder axis
-        import math as _m
-        length_mm = None
-        try:
-            from OCC.Core.TopAbs import TopAbs_FACE as _TAF
-            from OCC.Core.TopExp import TopExp_Explorer as _TE
-            from OCC.Core.BRep import BRep_Tool as _BT
-            from OCC.Core.TopLoc import TopLoc_Location as _TL
-            from OCC.Core.gp import gp_Pnt as _P
-            # normalize axis
-            axn = cylinder_axis_dir
-            n = _m.sqrt(axn[0]*axn[0] + axn[1]*axn[1] + axn[2]*axn[2]) or 1.0
-            axu = (axn[0]/n, axn[1]/n, axn[2]/n)
-            min_s = float('inf')
-            max_s = float('-inf')
-            exp_len = _TE(shape, _TAF)
-            while exp_len.More():
-                f = exp_len.Current()
-                loc = _TL()
-                tri = _BT.Triangulation(f, loc)
-                if tri:
-                    trsf = loc.Transformation()
-                    # Prefer Nodes() when available
-                    try:
-                        nodes = tri.Nodes()
-                        nb = int(nodes.Length())
-                        for i in range(1, nb+1):
-                            _p = nodes.Value(i)
-                            p = _P(float(_p.X()), float(_p.Y()), float(_p.Z()))
-                            try:
-                                p.Transform(trsf)
-                            except Exception:
-                                pass
-                            x, y, z = float(p.X()), float(p.Y()), float(p.Z())
-                            s = x*axu[0] + y*axu[1] + z*axu[2]
-                            if s < min_s: min_s = s
-                            if s > max_s: max_s = s
-                    except Exception:
-                        try:
-                            nb = int(tri.NbNodes())
-                            for i in range(1, nb+1):
-                                _p = tri.Node(i)
-                                p = _P(float(_p.X()), float(_p.Y()), float(_p.Z()))
-                                try:
-                                    p.Transform(trsf)
-                                except Exception:
-                                    pass
-                                x, y, z = float(p.X()), float(p.Y()), float(p.Z())
-                                s = x*axu[0] + y*axu[1] + z*axu[2]
-                                if s < min_s: min_s = s
-                                if s > max_s: max_s = s
-                        except Exception:
-                            pass
-                exp_len.Next()
-            if max_s > min_s and max_s < float('inf') and min_s > float('-inf'):
-                length_mm = float(max_s - min_s)
-        except Exception:
-            length_mm = None
-
-        # Fallback length from OBB/AABB mapping if projection failed
-        if length_mm is None:
-            if prefer_obb and obb_available and obb_axes:
-                dots = [
-                    abs(cylinder_axis_dir[0]*obb_axes[0][0] + cylinder_axis_dir[1]*obb_axes[0][1] + cylinder_axis_dir[2]*obb_axes[0][2]),
-                    abs(cylinder_axis_dir[0]*obb_axes[1][0] + cylinder_axis_dir[1]*obb_axes[1][1] + cylinder_axis_dir[2]*obb_axes[1][2]),
-                    abs(cylinder_axis_dir[0]*obb_axes[2][0] + cylinder_axis_dir[1]*obb_axes[2][1] + cylinder_axis_dir[2]*obb_axes[2][2]),
-                ]
-                axis_index = int(dots.index(max(dots)))
-                length_mm = obb_dims[axis_index]
-            else:
-                ax = [abs(cylinder_axis_dir[0]), abs(cylinder_axis_dir[1]), abs(cylinder_axis_dir[2])]
-                axis_index = int(ax.index(max(ax)))
-                length_mm = [aabb_dx, aabb_dy, aabb_dz][axis_index]
-
-        # Consider circular edges perpendicular to axis to capture largest steps/rims
-        try:
-            from OCC.Core.TopAbs import TopAbs_EDGE as _TAE
-            from OCC.Core.TopExp import TopExp_Explorer as _TEE
-            from OCC.Core.BRepAdaptor import BRepAdaptor_Curve as _BAC
-            from OCC.Core.GeomAbs import GeomAbs_Circle as _GA_Circle
-            # Centre of mass as axis point reference
-            try:
-                _vprops = GProp_GProps()
-                brepgprop_VolumeProperties(shape, _vprops)
-                _com = _vprops.CentreOfMass()
-                com_pt = (float(_com.X()), float(_com.Y()), float(_com.Z()))
-            except Exception:
-                com_pt = (0.0, 0.0, 0.0)
-            # unit axis
-            import math as _m
-            _n = _m.sqrt(cylinder_axis_dir[0]**2 + cylinder_axis_dir[1]**2 + cylinder_axis_dir[2]**2) or 1.0
-            _axu = (cylinder_axis_dir[0]/_n, cylinder_axis_dir[1]/_n, cylinder_axis_dir[2]/_n)
-            max_circle_r = None
-            exp_edges = _TEE(shape, _TAE)
-            while exp_edges.More():
-                e = exp_edges.Current()
-                try:
-                    c = _BAC(e)
-                    if c.GetType() == _GA_Circle:
-                        circ = c.Circle()
-                        ax = circ.Axis().Direction()
-                        nvec = (float(ax.X()), float(ax.Y()), float(ax.Z()))
-                        # Circle plane normal should align with cylinder axis (allow tolerance)
-                        dot = abs(nvec[0]*cylinder_axis_dir[0] + nvec[1]*cylinder_axis_dir[1] + nvec[2]*cylinder_axis_dir[2])
-                        if dot >= 0.90:
-                            # Check circle centre proximity to axis line
-                            cen = circ.Location()
-                            pc = (float(cen.X()), float(cen.Y()), float(cen.Z()))
-                            # distance from point to axis through COM: |(pc-com) x axu|
-                            vx = pc[0] - com_pt[0]
-                            vy = pc[1] - com_pt[1]
-                            vz = pc[2] - com_pt[2]
-                            cx = vy*_axu[2] - vz*_axu[1]
-                            cy = vz*_axu[0] - vx*_axu[2]
-                            cz = vx*_axu[1] - vy*_axu[0]
-                            dist = _m.sqrt(cx*cx + cy*cy + cz*cz)
-                            if dist <= 10.0:  # within 10mm of axis
-                                r = float(circ.Radius())
-                                if (max_circle_r is None) or (r > max_circle_r):
-                                    max_circle_r = r
-                except Exception:
-                    pass
-                exp_edges.Next()
-        except Exception:
-            max_circle_r = None
-
-        # Mesh-based largest coaxial radius to axis line (true-geometry measure)
-        mesh_max_r = None
-        try:
-            from OCC.Core.BRepMesh import BRepMesh_IncrementalMesh as _IncMesh_R
-            from OCC.Core.BRep import BRep_Tool as _BRepTool_R
-            from OCC.Core.TopLoc import TopLoc_Location as _TopLoc_R
-            from OCC.Core.TopAbs import TopAbs_FACE as _TAF_R
-            from OCC.Core.TopExp import TopExp_Explorer as _TE_R
-            from OCC.Core.gp import gp_Pnt as _P_R
-            # axis point fallback
-            P0 = cylinder_axis_point if cylinder_axis_point is not None else com_pt
-            ux, uy, uz = _axu
-            # triangulate moderately
-            try:
-                _mesher_r = _IncMesh_R(shape, 0.20)
-                _mesher_r.Perform()
-            except Exception:
-                pass
-            exp_r = _TE_R(shape, _TAF_R)
-            while exp_r.More():
-                f = exp_r.Current()
-                loc = _TopLoc_R()
-                tri = _BRepTool_R.Triangulation(f, loc)
-                if tri:
-                    trsf = loc.Transformation()
-                    # prefer Nodes when available
-                    try:
-                        nodes = tri.Nodes()
-                        nb = int(nodes.Length())
-                        for i in range(1, nb+1):
-                            _p = nodes.Value(i)
-                            p = _P_R(float(_p.X()), float(_p.Y()), float(_p.Z()))
-                            try:
-                                p.Transform(trsf)
-                            except Exception:
-                                pass
-                            x, y, z = float(p.X()), float(p.Y()), float(p.Z())
-                            vx, vy, vz = x - P0[0], y - P0[1], z - P0[2]
-                            # radial vector component: v - (v·u)u
-                            dotv = vx*ux + vy*uy + vz*uz
-                            rx = vx - dotv*ux
-                            ry = vy - dotv*uy
-                            rz = vz - dotv*uz
-                            rlen = _m.sqrt(rx*rx + ry*ry + rz*rz)
-                            if (mesh_max_r is None) or (rlen > mesh_max_r):
-                                mesh_max_r = rlen
-                    except Exception:
-                        try:
-                            nb = int(tri.NbNodes())
-                            for i in range(1, nb+1):
-                                _p = tri.Node(i)
-                                p = _P_R(float(_p.X()), float(_p.Y()), float(_p.Z()))
-                                try:
-                                    p.Transform(trsf)
-                                except Exception:
-                                    pass
-                                x, y, z = float(p.X()), float(p.Y()), float(p.Z())
-                                vx, vy, vz = x - P0[0], y - P0[1], z - P0[2]
-                                dotv = vx*ux + vy*uy + vz*uz
-                                rx = vx - dotv*ux
-                                ry = vy - dotv*uy
-                                rz = vz - dotv*uz
-                                rlen = _m.sqrt(rx*rx + ry*ry + rz*rz)
-                                if (mesh_max_r is None) or (rlen > mesh_max_r):
-                                    mesh_max_r = rlen
-                        except Exception:
-                            pass
-                exp_r.Next()
-        except Exception:
-            mesh_max_r = None
-
-        # Radial profile along axis: slice nodes by s (projection along axis), pick per-slice max radius
-        profile_max_r = None
-        profile_bins_debug = None
-        profile_meta = None
-        try:
-            from OCC.Core.BRepMesh import BRepMesh_IncrementalMesh as _IncMesh_P
-            from OCC.Core.BRep import BRep_Tool as _BRepTool_P
-            from OCC.Core.TopLoc import TopLoc_Location as _TopLoc_P
-            from OCC.Core.TopAbs import TopAbs_FACE as _TAF_P
-            from OCC.Core.TopExp import TopExp_Explorer as _TE_P
-            from OCC.Core.gp import gp_Pnt as _P_P
-            # axis ref
-            P0p = cylinder_axis_point if cylinder_axis_point is not None else com_pt
-            ux, uy, uz = _axu
-            # triangulate
-            try:
-                _mesher_p = _IncMesh_P(shape, 0.20)
-                _mesher_p.Perform()
-            except Exception:
-                pass
-            # First pass to get s-range
-            s_min = None
-            s_max = None
-            exp_p = _TE_P(shape, _TAF_P)
-            nodes_cache = []
-            while exp_p.More():
-                f = exp_p.Current()
-                loc = _TopLoc_P()
-                tri = _BRepTool_P.Triangulation(f, loc)
-                if tri:
-                    trsf = loc.Transformation()
-                    try:
-                        nodes = tri.Nodes()
-                        nb = int(nodes.Length())
-                        for i in range(1, nb+1):
-                            _p = nodes.Value(i)
-                            p = _P_P(float(_p.X()), float(_p.Y()), float(_p.Z()))
-                            try:
-                                p.Transform(trsf)
-                            except Exception:
-                                pass
-                            x, y, z = float(p.X()), float(p.Y()), float(p.Z())
-                            vx, vy, vz = x - P0p[0], y - P0p[1], z - P0p[2]
-                            s = vx*ux + vy*uy + vz*uz
-                            nodes_cache.append((x, y, z, s))
-                            if s_min is None or s < s_min: s_min = s
-                            if s_max is None or s > s_max: s_max = s
-                    except Exception:
-                        try:
-                            nb = int(tri.NbNodes())
-                            for i in range(1, nb+1):
-                                _p = tri.Node(i)
-                                p = _P_P(float(_p.X()), float(_p.Y()), float(_p.Z()))
-                                try:
-                                    p.Transform(trsf)
-                                except Exception:
-                                    pass
-                                x, y, z = float(p.X()), float(p.Y()), float(p.Z())
-                                vx, vy, vz = x - P0p[0], y - P0p[1], z - P0p[2]
-                                s = vx*ux + vy*uy + vz*uz
-                                nodes_cache.append((x, y, z, s))
-                                if s_min is None or s < s_min: s_min = s
-                                if s_max is None or s > s_max: s_max = s
-                        except Exception:
-                            pass
-                exp_p.Next()
-            # Build bins and compute per-bin max radius
-            if s_min is not None and s_max is not None and s_max > s_min:
-                import math as _m
-                span = s_max - s_min
-                # default finer resolution; allow override via query args
-                bin_size = 0.25  # mm
-                try:
-                    from flask import request as _req
-                    _bin_mm_arg = _req.args.get('profile_bin_mm', None)
-                    _slices_arg = _req.args.get('profile_slices', None)
-                except Exception:
-                    _bin_mm_arg = None
-                    _slices_arg = None
-                if _bin_mm_arg:
-                    try:
-                        bval = float(_bin_mm_arg)
-                        if bval > 0.05:
-                            bin_size = bval
-                    except Exception:
-                        pass
-                bins = max(5, int(_m.ceil(span / bin_size)))
-                if _slices_arg:
-                    try:
-                        sval = int(_slices_arg)
-                        if sval >= 8:
-                            bins = sval
-                            bin_size = span / float(bins)
-                    except Exception:
-                        pass
-                max_r_bins = [0.0] * bins
-                for (x, y, z, s) in nodes_cache:
-                    vx, vy, vz = x - P0p[0], y - P0p[1], z - P0p[2]
-                    dotv = vx*ux + vy*uy + vz*uz
-                    rx = vx - dotv*ux
-                    ry = vy - dotv*uy
-                    rz = vz - dotv*uz
-                    rlen = _m.sqrt(rx*rx + ry*ry + rz*rz)
-                    idx = int(_m.floor((s - s_min) / bin_size))
-                    if 0 <= idx < bins:
-                        if rlen > max_r_bins[idx]:
-                            max_r_bins[idx] = rlen
-                # pick global max across slices
-                profile_max_r = max(max_r_bins) if max_r_bins else None
-                # build debug profile
-                try:
-                    limit = min(bins, 256)
-                    profile_bins_debug = []
-                    for i in range(limit):
-                        s_center = s_min + (i + 0.5) * bin_size
-                        r = float(max_r_bins[i])
-                        profile_bins_debug.append({'s_mm': s_center, 'r_mm': r, 'd_mm': 2.0 * r})
-                    profile_meta = {'bin_mm': float(bin_size), 's_min_mm': float(s_min), 's_max_mm': float(s_max)}
-                except Exception:
-                    pass
-        except Exception:
-            profile_max_r = None
-
-        diameter_mm = 2.0 * cylinder_radius
-        # prefer true-geometry circle edges if larger
-        if max_circle_r is not None and (2.0 * max_circle_r) > diameter_mm:
-            diameter_mm = 2.0 * max_circle_r
-        # else prefer mesh-based largest coaxial radius if larger
-        if mesh_max_r is not None and (2.0 * mesh_max_r) > diameter_mm:
-            diameter_mm = 2.0 * mesh_max_r
-        # else prefer radial-profile max if larger
-        if profile_max_r is not None and (2.0 * profile_max_r) > diameter_mm:
-            diameter_mm = 2.0 * profile_max_r
-        # Validate cylinder: Use Volume Ratio (BVR) + Area Fraction + Cross-section
-        part_volume = 0.0
-        try:
-            from OCC.Core.BRepGProp import brepgprop_VolumeProperties
-            from OCC.Core.GProp import GProp_GProps
-            _vprops = GProp_GProps()
-            brepgprop_VolumeProperties(shape, _vprops)
-            part_volume = _vprops.Mass()
-        except Exception:
-            pass
-
-        bb_volume = (aabb_dx * aabb_dy * aabb_dz)
-        if prefer_obb and obb_available and obb_dims:
-            ob_v = obb_dims[0] * obb_dims[1] * obb_dims[2]
-            if ob_v > 0: bb_volume = ob_v
-        
-        bvr = 1.0
-        if bb_volume > 0 and part_volume > 0:
-            bvr = part_volume / bb_volume
-
-        area_frac = 0.0
-        try:
-            if total_surface_area and total_surface_area > 0:
-                area_frac = cylinder_area / total_surface_area
-        except Exception:
-            pass
-
-        perp_dims = None
-        if prefer_obb and obb_available and obb_axes:
-            dots = [
-                abs(cylinder_axis_dir[0]*obb_axes[0][0] + cylinder_axis_dir[1]*obb_axes[0][1] + cylinder_axis_dir[2]*obb_axes[0][2]),
-                abs(cylinder_axis_dir[0]*obb_axes[1][0] + cylinder_axis_dir[1]*obb_axes[1][1] + cylinder_axis_dir[2]*obb_axes[1][2]),
-                abs(cylinder_axis_dir[0]*obb_axes[2][0] + cylinder_axis_dir[1]*obb_axes[2][1] + cylinder_axis_dir[2]*obb_axes[2][2]),
-            ]
-            axis_index = int(dots.index(max(dots)))
-            perp_dims = [obb_dims[i] for i in range(3) if i != axis_index]
-        else:
-            ax = [abs(cylinder_axis_dir[0]), abs(cylinder_axis_dir[1]), abs(cylinder_axis_dir[2])]
-            axis_index = int(ax.index(max(ax)))
-            perp_dims = [[aabb_dx, aabb_dy, aabb_dz][i] for i in range(3) if i != axis_index]
-
-        rel_tol = 0.10
-        abs_tol = 2.0
-        valid_perp = all(abs(p - diameter_mm) <= max(abs_tol, rel_tol * max(diameter_mm, 1e-9)) or (p >= diameter_mm and (p - diameter_mm) <= 6.0) for p in perp_dims)
-        
-        # --- Advanced Geometric Reasoning ---
-        # 1. Bounding Volume Ratio (BVR) check to prevent Box with fillets being misclassified
-        is_cylinder = False
-        
-        # Rule 1: Solid Cylinder (BVR ~ 0.785, area_frac > 0.25)
-        if valid_perp and area_frac >= 0.25 and bvr <= 0.90:
-            is_cylinder = True
-            
-        # Rule 2: Hollow Cylinder/Pipe (BVR is very low, e.g. < 0.6, area_frac > 0.15)
-        elif valid_perp and bvr <= 0.60 and area_frac >= 0.15:
-            is_cylinder = True
-            
-        # Rule 3: Very clear cylinder surface (> 40%) even if valid_perp fails slightly
-        elif area_frac >= 0.40:
-            is_cylinder = True
-            
-        # Rule 4: Standard fallback (Original logic)
-        elif valid_perp and area_frac >= 0.30:
-            is_cylinder = True
-
-        if is_cylinder:
-            # Snap diameter to common sizes if close
-            try:
-                common_diams = [10,12,15,16,18,20,22,25,28,30,32,35,40,45,50]
-                closest_d = min(common_diams, key=lambda g: abs(g - diameter_mm))
-                d_tol_abs = 1.5
-                d_tol_rel = 0.04 * max(closest_d, 1.0)
-                if abs(closest_d - diameter_mm) <= max(d_tol_abs, d_tol_rel):
-                    diameter_mm = float(closest_d)
-            except Exception:
-                pass
-            # Use selected diameter for stock volume instead of base radius
-            volume_mm3 = math.pi * (0.25 * diameter_mm * diameter_mm) * length_mm
-            dbg = {}
-            try:
-                dbg['axis_source'] = 'cylinder_faces'
-                dbg['bvr_ratio'] = round(bvr, 3)
-                dbg['cylinder_area_frac'] = round(area_frac, 3)
-                if profile_bins_debug is not None:
-                    dbg['radial_profile_mm'] = profile_bins_debug
-                if profile_meta is not None:
-                    dbg['profile_meta'] = profile_meta
-                dbg['circle_edge_max_r_mm'] = max_circle_r
-                dbg['mesh_max_r_mm'] = mesh_max_r
-            except Exception:
-                pass
-            result.update({
-                'type': 'cylinder',
-                'stock': {
-                    'diameter_mm': _r2(diameter_mm),
-                    'length_mm': _r2(length_mm),
-                },
-                'volume_mm3': volume_mm3,
-                'debug': dbg,
-            })
-        else:
-            # Treat as box if cylinder dims don't match bounding dims (e.g., holes in a block)
-            if prefer_obb and obb_available:
-                w, d, h = obb_dims
-            else:
-                w, d, h = (aabb_dx, aabb_dy, aabb_dz)
-            # Prefer refined/measured thickness over extents when available
-            try:
-                if refined_thickness is not None and refined_thickness > 0:
-                    h = refined_thickness
-                # If histogram-based thickness is available, use it (more robust to small features)
-                if 'hist_thickness' in locals() and hist_thickness is not None and hist_thickness > 0:
-                    h = hist_thickness
-                # Snap to common plate gauges if close; more permissive for plate-like parts, prefer snapping DOWN
-                common_gauges = [5,6,8,10,12,15,18,20,22,25,28,30,32,35,40,45,50]
-                closest = min(common_gauges, key=lambda g: abs(g - h))
-                plate_like_pre = (h <= min(w, d) * 0.25) and (h <= 60.0)
-                tol_abs = 2.0 if plate_like_pre else 0.8  # mm
-                tol_rel = (0.05 if plate_like_pre else 0.03) * max(closest, 1.0)
-                if plate_like_pre:
-                    lower_pref_tol_abs = 2.6  # mm
-                    g_lower_candidates = [g for g in common_gauges if g <= h]
-                    if g_lower_candidates:
-                        g_low = max(g_lower_candidates)
-                        if (h - g_low) <= max(lower_pref_tol_abs, tol_rel):
-                            h = float(g_low)
-                        elif abs(closest - h) <= max(tol_abs, tol_rel):
-                            h = float(closest)
-                    else:
-                        if abs(closest - h) <= max(tol_abs, tol_rel):
-                            h = float(closest)
-                else:
-                    if abs(closest - h) <= max(tol_abs, tol_rel):
-                        h = float(closest)
-            except Exception:
-                pass
-            # Secondary fallback: infer cylinder from OBB/AABB if two dims are nearly equal
-            try:
-                dims = (w, d, h)
-                # Identify potential cylinder: two smallest dims nearly equal; third is length
-                srt = sorted(dims)
-                dia_guess = (srt[0] + srt[1]) * 0.5
-                len_guess = srt[2]
-                
-                # Check if two dimensions are perfectly or almost equal (within 0.5 mm or 5%)
-                print('CHECKING DIFF')
-                diff = abs(srt[1] - srt[0])
-                if diff <= 0.5 or (dia_guess > 0 and diff / dia_guess <= 0.05):
-                    # Reclassify as cylinder using inferred diameter/length
-                    result.update({
-                        'type': 'cylinder',
-                        'stock': {
-                            'diameter_mm': _r2(dia_guess),
-                            'length_mm': _r2(len_guess),
-                        },
-                        'volume_mm3': math.pi * (0.25 * dia_guess * dia_guess) * len_guess,
-                    })
-                    # Skip box path by returning early
-                    return result
-            except Exception:
-                pass
-            # Normalize ordering so the smallest dimension is height/thickness
-            dims_sorted = sorted([w, d, h])
-            w, d, h = dims_sorted[1], dims_sorted[2], dims_sorted[0]
-            # For plate-like parts, round width/depth to nearest mm for cleaner stock
-            try:
-                plate_like_post = (h <= min(w, d) * 0.25) and (h <= 60.0)
-                if plate_like_post:
-                    w = float(round(w))
-                    d = float(round(d))
-            except Exception:
-                pass
-            volume_mm3 = w * d * h
-            result.update({
-                'type': 'box',
-                'stock': {
-                    'width_mm': _r2(w),
-                    'depth_mm': _r2(d),
-                    'height_mm': _r2(h),
-                },
-                'volume_mm3': volume_mm3,
-            })
-    else:
-        # Default to box using OBB when available, else AABB
-        # Prefer face-aligned OBB extents (from planar axes), then OCCT OBB, then principal, else AABB
-        if face_extents is not None:
-            w, d, h = face_extents
-            if face_dominant_thickness is not None:
-                h = face_dominant_thickness
-        elif prefer_obb and obb_available:
-            w, d, h = obb_dims
-        elif principal_extents is not None:
-            w, d, h = principal_extents
-        else:
-            w, d, h = (aabb_dx, aabb_dy, aabb_dz)
-        # Prefer refined/measured thickness over extents when available
-        if refined_thickness is not None and refined_thickness > 0:
-            h = refined_thickness
-        # If histogram-based thickness is available, use it (more robust to small features)
-        if 'hist_thickness' in locals() and hist_thickness is not None and hist_thickness > 0:
-            h = hist_thickness
-        # Snap to common plate gauges if close; more permissive for plate-like parts
-        try:
-            common_gauges = [5,6,8,10,12,15,18,20,22,25,28,30,32,35,40,45,50]
-            closest = min(common_gauges, key=lambda g: abs(g - h))
-            # Detect plate-like before sorting: thickness much smaller than other dims
-            plate_like_pre = (h <= min(w, d) * 0.25) and (h <= 60.0)
-            tol_abs = 2.0 if plate_like_pre else 0.8  # mm
-            tol_rel = (0.05 if plate_like_pre else 0.03) * max(closest, 1.0)
-            # Prefer snapping DOWN to the nearest lower gauge for plate-like parts
-            if plate_like_pre:
-                lower_pref_tol_abs = 2.6  # mm, more permissive downward preference
-                g_lower_candidates = [g for g in common_gauges if g <= h]
-                if g_lower_candidates:
-                    g_low = max(g_lower_candidates)
-                    if (h - g_low) <= max(lower_pref_tol_abs, tol_rel):
-                        h = float(g_low)
-                    elif abs(closest - h) <= max(tol_abs, tol_rel):
-                        h = float(closest)
-                else:
-                    if abs(closest - h) <= max(tol_abs, tol_rel):
-                        h = float(closest)
-            else:
-                if abs(closest - h) <= max(tol_abs, tol_rel):
-                    h = float(closest)
-        except Exception:
-            pass
-        # Normalize ordering so the smallest dimension is height/thickness
-        dims_sorted = sorted([w, d, h])
-        w, d, h = dims_sorted[1], dims_sorted[2], dims_sorted[0]
-        # For plate-like parts, round width/depth to nearest mm for cleaner stock
-        try:
-            plate_like_post = (h <= min(w, d) * 0.25) and (h <= 60.0)
-            if plate_like_post:
-                w = float(round(w))
-                d = float(round(d))
-        except Exception:
-            pass
-        volume_mm3 = w * d * h
-        result.update({
-            'type': 'box',
-            'stock': {
-                'width_mm': _r2(w),
-                'depth_mm': _r2(d),
-                'height_mm': _r2(h),
-            },
-            'volume_mm3': volume_mm3,
-        })
-
-    # Global Override: If 2 dimensions are nearly equal, FORCE cylinder
-    if result.get('type') == 'box':
-        w_ = result['stock']['width_mm']
-        d_ = result['stock']['depth_mm']
-        h_ = result['stock']['height_mm']
-        srt = sorted([w_, d_, h_])
-        dia_guess = (srt[0] + srt[1]) * 0.5
-        len_guess = srt[2]
-        diff = abs(srt[1] - srt[0])
-        if diff <= 0.5 or (dia_guess > 0 and diff / dia_guess <= 0.05):
-            import math
-            result.update({
-                'type': 'cylinder',
-                'stock': {
-                    'diameter_mm': _r2(dia_guess),
-                    'length_mm': _r2(len_guess),
-                },
-                'volume_mm3': math.pi * (0.25 * dia_guess * dia_guess) * len_guess,
-            })
-
-    return result
-
-
-def compute_step_mass_properties(filepath):
-    # Load and clean shape (includes solid filtering and unit heuristic)
-    shape = _load_and_clean_step_shape(filepath)
-
-    # Volume-based properties
-    vprops = GProp_GProps()
-    brepgprop_VolumeProperties(shape, vprops)
-    volume = vprops.Mass()
-    com = vprops.CentreOfMass()  # gp_Pnt
-    inertia_mat = vprops.MatrixOfInertia()  # gp_Mat (relative to COM)
-    pprops = vprops.PrincipalProperties()   # GProp_PrincipalProps
-
-    # Surface area
-    aprops = GProp_GProps()
-    brepgprop_SurfaceProperties(shape, aprops)
-    area = aprops.Mass()
-
-    # Extract inertia tensor components (about COM)
-    Ixx = inertia_mat.Value(1, 1)
-    Iyy = inertia_mat.Value(2, 2)
-    Izz = inertia_mat.Value(3, 3)
-    Ixy = inertia_mat.Value(1, 2)
-    Ixz = inertia_mat.Value(1, 3)
-    Iyz = inertia_mat.Value(2, 3)
-
-    # Principal moments and axes
-    I1 = I2 = I3 = None
-    v1 = v2 = v3 = None
-    try:
-        # Moments (principal)
-        # PythonOCC exposes Moments() returning tuple (Ixx, Iyy, Izz) of principal moments
-        I1, I2, I3 = pprops.Moments()
-        # Axes are gp_Vec
-        axis1 = pprops.FirstAxisOfInertia()
-        axis2 = pprops.SecondAxisOfInertia()
-        axis3 = pprops.ThirdAxisOfInertia()
-        v1 = (axis1.X(), axis1.Y(), axis1.Z())
-        v2 = (axis2.X(), axis2.Y(), axis2.Z())
-        v3 = (axis3.X(), axis3.Y(), axis3.Z())
-    except Exception:
-        pass
-
-    return {
-        'volume_mm3': volume,
-        'surface_area_mm2': area,
-        'centre_of_mass_mm': {
-            'x': com.X(), 'y': com.Y(), 'z': com.Z()
-        },
-        'inertia_tensor_mm5': {
-            'Ixx': Ixx, 'Iyy': Iyy, 'Izz': Izz,
-            'Ixy': Ixy, 'Ixz': Ixz, 'Iyz': Iyz
-        },
-        'principal_moments_mm5': {'I1': I1, 'I2': I2, 'I3': I3},
-        'principal_axes': {'v1': v1, 'v2': v2, 'v3': v3}
-    }
+# Compatibility exports: pure geometry now also runs in isolated STEP workers.
+from step_geometry import *  # noqa: F403
 
 
 @app.route('/api/step/volume', methods=['POST'])
@@ -2704,6 +1252,11 @@ def api_step_volume():
             'runtime_ms': runtime_ms,
             'units': 'mm^3'
         })
+    except StepGeometryError as exc:
+        app.logger.info('api_step_volume rejected: %s (%s)', exc.code, file.filename)
+        return jsonify(exc.as_dict()), exc.status_code
+    except StepBackendBusyError as exc:
+        return jsonify({'error': str(exc), 'busy': True}), 409
     except TimeoutError as te:
         app.logger.warning('api_step_volume timeout: %s', te)
         return jsonify({'error': str(te), 'timeout': True}), 504
@@ -2739,6 +1292,8 @@ def api_step_area():
             'runtime_ms': runtime_ms,
             'units': 'mm^2'
         })
+    except StepBackendBusyError as exc:
+        return jsonify({'error': str(exc), 'busy': True}), 409
     except TimeoutError as te:
         app.logger.warning('api_step_area timeout: %s', te)
         return jsonify({'error': str(te), 'timeout': True}), 504
@@ -2771,6 +1326,8 @@ def api_step_mprops():
         props['file'] = file.filename
         props['runtime_ms'] = runtime_ms
         return jsonify(props)
+    except StepBackendBusyError as exc:
+        return jsonify({'error': str(exc), 'busy': True}), 409
     except TimeoutError as te:
         app.logger.warning('api_step_mprops timeout: %s', te)
         return jsonify({'error': str(te), 'timeout': True}), 504
@@ -2797,7 +1354,7 @@ def api_step_stock():
         with tempfile.NamedTemporaryFile(delete=False, suffix='.step') as tmp:
             file.save(tmp.name)
             tmp_path = tmp.name
-        stock = _run_with_timeout(compute_step_stock_material, tmp_path)
+        stock = _run_with_timeout(analyze_single_step_file, tmp_path)
         runtime_ms = int((time.time() - start) * 1000)
         stock['file'] = file.filename
         stock['runtime_ms'] = runtime_ms
@@ -2812,6 +1369,11 @@ def api_step_stock():
         except Exception:
             pass
         return jsonify(stock)
+    except StepGeometryError as exc:
+        app.logger.info('api_step_stock rejected: %s (%s)', exc.code, file.filename)
+        return jsonify(exc.as_dict()), exc.status_code
+    except StepBackendBusyError as exc:
+        return jsonify({'error': str(exc), 'busy': True}), 409
     except TimeoutError as te:
         app.logger.warning('api_step_stock timeout: %s', te)
         return jsonify({'error': str(te), 'timeout': True}), 504
@@ -2823,17 +1385,959 @@ def api_step_stock():
             try: os.unlink(tmp_path)
             except Exception: pass
 
+
+@app.route('/api/step/preview', methods=['POST'])
+def api_step_preview():
+    """Return a display-only STL mesh for the interactive desktop viewer."""
+    if not OCC_AVAILABLE:
+        return jsonify({'error': 'pythonocc-core not installed'}), 501
+    if 'file' not in request.files:
+        return jsonify({'error': 'No file provided'}), 400
+    file = request.files['file']
+    if file.filename == '':
+        return jsonify({'error': 'Empty filename'}), 400
+
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix='.step') as tmp:
+            file.save(tmp.name)
+            tmp_path = tmp.name
+        preview_bytes = _run_with_timeout(build_single_step_preview, tmp_path)
+        return Response(
+            preview_bytes,
+            mimetype='model/stl',
+            headers={
+                'Content-Disposition': 'inline; filename="cnc-costify-preview.stl"',
+                'X-CNC-Geometry-Source': 'STEP_EXACT',
+                'X-CNC-Preview-Role': 'DISPLAY_ONLY',
+            },
+        )
+    except StepGeometryError as exc:
+        app.logger.info('api_step_preview rejected: %s (%s)', exc.code, file.filename)
+        return jsonify(exc.as_dict()), exc.status_code
+    except StepBackendBusyError as exc:
+        return jsonify({'error': str(exc), 'busy': True}), 409
+    except TimeoutError as exc:
+        app.logger.warning('api_step_preview timeout: %s', exc)
+        return jsonify({'error': str(exc), 'timeout': True}), 504
+    except Exception as exc:
+        app.logger.exception('api_step_preview failed')
+        return jsonify({'error': str(exc)}), 500
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except Exception:
+                pass
+
+
+@app.route('/api/assembly/part-preview', methods=['POST'])
+def api_assembly_part_preview():
+    """Return only the selected XCAF product as a bounded display-only STL."""
+    from werkzeug.exceptions import RequestEntityTooLarge
+    if not OCC_AVAILABLE:
+        return jsonify({'error': 'pythonocc-core/XCAF not installed'}), 501
+    max_file_bytes = 128 * 1024 * 1024
+    request.max_content_length = max_file_bytes + 1024 * 1024
+    if request.content_length and request.content_length > request.max_content_length:
+        return jsonify({'error': 'STEP preview upload exceeds 128 MiB', 'code': 'PREVIEW_UPLOAD_TOO_LARGE'}), 413
+    try:
+        file = request.files.get('file')
+        if file is None or not file.filename:
+            return jsonify({'error': 'No STEP file provided'}), 400
+        if not str(file.filename).lower().endswith(('.step', '.stp')):
+            return jsonify({'error': 'Expected a .step or .stp file'}), 400
+        if not request.form.get('product_id'):
+            return jsonify({'error': 'STEP product_id is required', 'code': 'PREVIEW_INVALID_SELECTION'}), 400
+        selector = _validate_xcaf_preview_selector(
+            request.form.get('product_id'), request.form.get('label_entry', ''),
+            request.form.get('source_fingerprint', ''),
+        )
+    except RequestEntityTooLarge:
+        return jsonify({'error': 'STEP preview upload exceeds 128 MiB', 'code': 'PREVIEW_UPLOAD_TOO_LARGE'}), 413
+    except StepGeometryError as exc:
+        return jsonify(exc.as_dict()), 400
+
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix='.step') as tmp:
+            tmp_path = tmp.name
+            size = 0
+            while True:
+                chunk = file.stream.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > max_file_bytes:
+                    return jsonify({'error': 'STEP preview upload exceeds 128 MiB', 'code': 'PREVIEW_UPLOAD_TOO_LARGE'}), 413
+                tmp.write(chunk)
+        if size == 0:
+            return jsonify({'error': 'STEP file is empty'}), 400
+        preview_bytes = _run_assembly_xcaf(build_xcaf_part_preview, tmp_path, *selector)
+        return Response(preview_bytes, mimetype='model/stl', headers={
+            'Content-Disposition': 'inline; filename="cnc-costify-part-preview.stl"',
+            'X-CNC-Geometry-Source': 'STEP_EXACT',
+            'X-CNC-Preview-Role': 'DISPLAY_ONLY',
+            'X-CNC-Product-ID': selector[0],
+            'Cache-Control': 'no-store',
+        })
+    except StepGeometryError as exc:
+        app.logger.info('api_assembly_part_preview rejected: %s', exc.code)
+        return jsonify(exc.as_dict()), exc.status_code
+    except StepJobCancelledError:
+        return jsonify({'error': 'STEP preview superseded by analysis', 'code': 'PREVIEW_CANCELLED', 'cancelled': True}), 409
+    except StepJobTerminationError:
+        return jsonify({'error': 'Cannot stop STEP preview; restart the application', 'code': 'PREVIEW_RESTART_REQUIRED'}), 503
+    except StepBackendBusyError as exc:
+        return jsonify({'error': str(exc), 'busy': True}), 409
+    except TimeoutError as exc:
+        return jsonify({'error': str(exc), 'timeout': True}), 504
+    except Exception:
+        app.logger.exception('api_assembly_part_preview failed')
+        return jsonify({'error': 'Unable to create STEP part preview', 'code': 'PREVIEW_FAILED'}), 500
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+
+@app.route('/api/assembly/geometry', methods=['POST'])
+def api_assembly_geometry():
+    """Extract per-part XCAF geometry and exact Removal % from one STEP assembly."""
+    if not OCC_AVAILABLE:
+        return jsonify({'error': 'pythonocc-core/XCAF not installed'}), 501
+    if 'file' not in request.files:
+        return jsonify({'error': 'No STEP assembly provided'}), 400
+    file = request.files['file']
+    if file.filename == '':
+        return jsonify({'error': 'Empty filename'}), 400
+
+    requested_parts = []
+    raw_parts = request.form.get('part_numbers', '')
+    if raw_parts:
+        try:
+            parsed_parts = json.loads(raw_parts)
+            if not isinstance(parsed_parts, list):
+                raise ValueError('part_numbers must be an array')
+            requested_parts = [str(value) for value in parsed_parts]
+        except Exception as exc:
+            return jsonify({'error': f'Invalid part_numbers: {exc}'}), 400
+
+    requested_part_ids = []
+    raw_part_ids = request.form.get('part_ids', '')
+    if raw_part_ids:
+        try:
+            parsed_part_ids = json.loads(raw_part_ids)
+            if not isinstance(parsed_part_ids, list):
+                raise ValueError('part_ids must be an array')
+            requested_part_ids = [str(value) for value in parsed_part_ids]
+        except Exception as exc:
+            return jsonify({'error': f'Invalid part_ids: {exc}'}), 400
+
+    start = time.time()
+    tmp_path = None
+    try:
+        suffix = '.step' if str(file.filename).lower().endswith('.step') else '.stp'
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            file.save(tmp.name)
+            tmp_path = tmp.name
+        result = _run_assembly_xcaf(
+            extract_xcaf_assembly_geometry,
+            tmp_path,
+            requested_parts,
+            requested_part_ids,
+        )
+        result.update({
+            'file': file.filename,
+            'runtime_ms': int((time.time() - start) * 1000),
+            'units': {'length': 'mm', 'volume': 'mm^3', 'area': 'mm^2', 'removal': 'percent'},
+            'extractor': 'OpenCASCADE XCAF',
+        })
+        logging.info(
+            'XCAF assembly [%s]: %s/%s parts, %s errors, %sms',
+            file.filename,
+            len(result.get('parts', [])),
+            result.get('unique_part_count', 0),
+            len(result.get('errors', [])),
+            result['runtime_ms'],
+        )
+        return jsonify(result)
+    except StepBackendBusyError as exc:
+        app.logger.warning('api_assembly_geometry busy: %s', exc)
+        return jsonify({'error': str(exc), 'busy': True}), 409
+    except TimeoutError as exc:
+        app.logger.warning('api_assembly_geometry timeout: %s', exc)
+        return jsonify({'error': str(exc), 'timeout': True}), 504
+    except Exception as exc:
+        app.logger.exception('api_assembly_geometry failed')
+        return jsonify({'error': str(exc)}), 500
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try: os.unlink(tmp_path)
+            except Exception: pass
+
+
+@app.route('/api/assembly/inventory', methods=['POST'])
+def api_assembly_inventory():
+    """Read XCAF assembly/subassembly/part names without heavy geometry work."""
+    if not OCC_AVAILABLE:
+        return jsonify({'error': 'pythonocc-core/XCAF not installed'}), 501
+    if 'file' not in request.files:
+        return jsonify({'error': 'No STEP assembly provided'}), 400
+    file = request.files['file']
+    if file.filename == '':
+        return jsonify({'error': 'Empty filename'}), 400
+
+    start = time.time()
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix='.step') as tmp:
+            file.save(tmp.name)
+            tmp_path = tmp.name
+        result = _run_assembly_xcaf(extract_xcaf_assembly_inventory, tmp_path)
+        result.update({
+            'file': file.filename,
+            'runtime_ms': int((time.time() - start) * 1000),
+            'extractor': 'OpenCASCADE XCAF hierarchy',
+        })
+        return jsonify(result)
+    except StepBackendBusyError as exc:
+        app.logger.warning('api_assembly_inventory busy: %s', exc)
+        return jsonify({'error': str(exc), 'busy': True}), 409
+    except TimeoutError as exc:
+        app.logger.warning('api_assembly_inventory timeout: %s', exc)
+        return jsonify({'error': str(exc), 'timeout': True}), 504
+    except Exception as exc:
+        app.logger.exception('api_assembly_inventory failed')
+        return jsonify({'error': str(exc)}), 500
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try: os.unlink(tmp_path)
+            except Exception: pass
+
+
+def _excel_column_letters_to_number(letters):
+    value = 0
+    for character in str(letters or '').upper():
+        value = value * 26 + ord(character) - 64
+    return value
+
+
+def _excel_column_number_to_letters(column_number):
+    value = int(column_number)
+    result = ''
+    while value > 0:
+        value -= 1
+        result = chr(65 + (value % 26)) + result
+        value //= 26
+    return result
+
+
+def _normalize_excel_formula_sheet_name(sheet_prefix):
+    if not sheet_prefix:
+        return ''
+    value = str(sheet_prefix)[:-1]
+    if value.startswith("'") and value.endswith("'"):
+        value = value[1:-1].replace("''", "'")
+    return value.lower()
+
+
+def _shift_excel_formula_chunk(chunk, formula_sheet_name, target_sheet_name, inserted_column):
+    import re
+    sheet_pattern = r"(?:'(?:[^']|'')+'|[A-Za-z_\\][A-Za-z0-9_.]*)!"
+    cell_range_pattern = re.compile(
+        rf"(?<![A-Za-z0-9_.\]!])({sheet_pattern})?(\$?)([A-Za-z]{{1,3}})(\$?)([1-9][0-9]*):"
+        rf"({sheet_pattern})?(\$?)([A-Za-z]{{1,3}})(\$?)([1-9][0-9]*)(?![A-Za-z0-9_(])"
+    )
+    whole_column_pattern = re.compile(
+        rf"(?<![A-Za-z0-9_.\]!])({sheet_pattern})?(\$?)([A-Za-z]{{1,3}}):(\$?)([A-Za-z]{{1,3}})(?![A-Za-z0-9_(])"
+    )
+    reference_pattern = re.compile(
+        r"(?<![A-Za-z0-9_.\]!])((?:'(?:[^']|'')+'|[A-Za-z_\\][A-Za-z0-9_.]*)!)?"
+        r"(\$?)([A-Za-z]{1,3})(\$?)([1-9][0-9]*)(?![A-Za-z0-9_(])"
+    )
+    target_key = str(target_sheet_name or '').lower()
+    formula_sheet_key = str(formula_sheet_name or '').lower()
+
+    def shift_column(sheet_prefix, absolute_column, letters):
+        referenced_sheet_key = _normalize_excel_formula_sheet_name(sheet_prefix)
+        belongs_to_target = (
+            referenced_sheet_key == target_key if sheet_prefix
+            else formula_sheet_key == target_key
+        )
+        column_number = _excel_column_letters_to_number(letters)
+        if not belongs_to_target or column_number < inserted_column or column_number > 16384:
+            return f'{absolute_column or ""}{letters}'
+        shifted_letters = _excel_column_number_to_letters(column_number + 1)
+        return f'{absolute_column or ""}{shifted_letters}'
+
+    protected_references = []
+    protected_prefix = '\ue000'
+    while protected_prefix in chunk:
+        protected_prefix += '\ue000'
+
+    def protect_reference(value):
+        token = f'{protected_prefix}{len(protected_references)}\ue001'
+        protected_references.append(value)
+        return token
+
+    def replace_cell_range(match):
+        (
+            first_sheet_prefix,
+            first_absolute_column,
+            first_letters,
+            first_absolute_row,
+            first_row_number,
+            second_sheet_prefix,
+            second_absolute_column,
+            second_letters,
+            second_absolute_row,
+            second_row_number,
+        ) = match.groups()
+        first = shift_column(first_sheet_prefix, first_absolute_column, first_letters)
+        second_context = second_sheet_prefix or first_sheet_prefix
+        second = shift_column(second_context, second_absolute_column, second_letters)
+        return protect_reference(
+            f'{first_sheet_prefix or ""}{first}{first_absolute_row or ""}{first_row_number}:'
+            f'{second_sheet_prefix or ""}{second}{second_absolute_row or ""}{second_row_number}'
+        )
+
+    def replace_whole_column(match):
+        sheet_prefix, first_absolute, first_letters, last_absolute, last_letters = match.groups()
+        first = shift_column(sheet_prefix, first_absolute, first_letters)
+        last = shift_column(sheet_prefix, last_absolute, last_letters)
+        return protect_reference(f'{sheet_prefix or ""}{first}:{last}')
+
+    def replace_reference(match):
+        sheet_prefix, absolute_column, letters, absolute_row, row_number = match.groups()
+        shifted_column = shift_column(sheet_prefix, absolute_column, letters)
+        if shifted_column == f'{absolute_column or ""}{letters}':
+            return match.group(0)
+        return f'{sheet_prefix or ""}{shifted_column}{absolute_row or ""}{row_number}'
+
+    shifted = reference_pattern.sub(
+        replace_reference,
+        whole_column_pattern.sub(
+            replace_whole_column,
+            cell_range_pattern.sub(replace_cell_range, chunk)
+        )
+    )
+    return re.sub(
+        re.escape(protected_prefix) + r'(\d+)' + re.escape('\ue001'),
+        lambda match: protected_references[int(match.group(1))],
+        shifted,
+    )
+
+
+def _shift_excel_formula_for_insert(formula, formula_sheet_name, target_sheet_name, inserted_column):
+    import re
+    source = str(formula or '')
+    output = []
+    chunk_start = 0
+    in_string = False
+    bracket_depth = 0
+    index = 0
+    while index < len(source):
+        character = source[index]
+        if in_string and character == '"' and index + 1 < len(source) and source[index + 1] == '"':
+            index += 2
+            continue
+        if character == '"' and bracket_depth == 0:
+            chunk = source[chunk_start:index]
+            output.append(
+                chunk if in_string else _shift_excel_formula_chunk(
+                    chunk, formula_sheet_name, target_sheet_name, inserted_column
+                )
+            )
+            output.append('"')
+            in_string = not in_string
+            chunk_start = index + 1
+            index += 1
+            continue
+        if in_string:
+            index += 1
+            continue
+        if character == '[':
+            if bracket_depth == 0:
+                output.append(_shift_excel_formula_chunk(
+                    source[chunk_start:index], formula_sheet_name, target_sheet_name, inserted_column
+                ))
+                chunk_start = index
+            bracket_depth += 1
+            index += 1
+            continue
+        if character == ']' and bracket_depth > 0:
+            bracket_depth -= 1
+            if bracket_depth == 0:
+                external_tail_match = re.match(
+                    r"^[^!+\-*/^&=<>(),;:{}\[\]]+!"
+                    r"(?:\$?[A-Za-z]{1,3}(?:\$?[1-9][0-9]*)?)"
+                    r"(?::(?:\$?[A-Za-z]{1,3}(?:\$?[1-9][0-9]*)?))?",
+                    source[index + 1:],
+                )
+                if external_tail_match:
+                    protected_end = index + 1 + len(external_tail_match.group(0))
+                    output.append(source[chunk_start:protected_end])
+                    chunk_start = protected_end
+                    index = protected_end
+                    continue
+                output.append(source[chunk_start:index])
+                chunk_start = index
+        index += 1
+    final_chunk = source[chunk_start:]
+    output.append(
+        final_chunk if in_string or bracket_depth > 0 else _shift_excel_formula_chunk(
+            final_chunk, formula_sheet_name, target_sheet_name, inserted_column
+        )
+    )
+    return ''.join(output)
+
+
+def _prepare_openpyxl_formulas_for_insert(workbook, target_sheet, inserted_column):
+    formulas = []
+    for formula_sheet in workbook.worksheets:
+        for row_cells in formula_sheet.iter_rows():
+            for cell in row_cells:
+                if not isinstance(cell.value, str) or not cell.value.startswith('='):
+                    continue
+                formulas.append((
+                    formula_sheet,
+                    cell.coordinate,
+                    _shift_excel_formula_for_insert(
+                        cell.value,
+                        formula_sheet.title,
+                        target_sheet.title,
+                        inserted_column
+                    )
+                ))
+    for formula_sheet, coordinate, formula in formulas:
+        formula_sheet[coordinate] = formula
+    try:
+        workbook.calculation.fullCalcOnLoad = True
+        workbook.calculation.forceFullCalc = True
+    except Exception:
+        pass
+
+
+def _is_valid_xlsx_file(file_path):
+    import os
+    import zipfile
+    try:
+        if not os.path.isfile(file_path) or os.path.getsize(file_path) <= 0 or not zipfile.is_zipfile(file_path):
+            return False
+        with zipfile.ZipFile(file_path, 'r') as archive:
+            names = set(archive.namelist())
+            if '[Content_Types].xml' not in names or 'xl/workbook.xml' not in names:
+                return False
+            if archive.testzip() is not None:
+                return False
+        # ZIP signatures alone are insufficient: truncated or malformed XML can
+        # still contain the expected entry names. Parse the workbook before it
+        # is accepted as a backup or recovery source.
+        from openpyxl import load_workbook
+        # Use a binary stream so valid `.xlsx.bak` files are parsed despite the
+        # non-standard final extension that openpyxl otherwise rejects.
+        with open(file_path, 'rb') as validation_stream:
+            validation_workbook = load_workbook(
+                validation_stream,
+                read_only=True,
+                data_only=False,
+            )
+            try:
+                return bool(validation_workbook.sheetnames)
+            finally:
+                validation_workbook.close()
+    except Exception:
+        return False
+
+
+def _unique_excel_recovery_snapshot_path(destination_path):
+    import os
+
+    stem, extension = os.path.splitext(destination_path)
+    if not extension:
+        stem, extension = destination_path, '.xlsx'
+    candidate = f'{stem}.session-recovery{extension}'
+    counter = 2
+    while os.path.exists(candidate):
+        candidate = f'{stem}.session-recovery ({counter}){extension}'
+        counter += 1
+    return candidate
+
+
+def _save_openpyxl_workbook_safely(
+    workbook,
+    file_path,
+    create_recovery_snapshot=False,
+):
+    import os
+    import shutil
+    import tempfile
+
+    destination_path = os.path.abspath(file_path)
+    destination_dir = os.path.dirname(destination_path) or os.getcwd()
+    os.makedirs(destination_dir, exist_ok=True)
+    workbook_temp = tempfile.NamedTemporaryFile(
+        delete=False, suffix='.pending.xlsx', dir=destination_dir
+    )
+    workbook_temp_path = workbook_temp.name
+    workbook_temp.close()
+    backup_path = destination_path + '.bak'
+    backup_temp_path = None
+    recovery_temp_path = None
+    recovery_snapshot_path = None
+
+    try:
+        workbook.save(workbook_temp_path)
+        if not _is_valid_xlsx_file(workbook_temp_path):
+            raise ValueError('Generated Excel workbook is invalid')
+
+        if create_recovery_snapshot:
+            recovery_source = (
+                backup_path if _is_valid_xlsx_file(backup_path)
+                else destination_path if _is_valid_xlsx_file(destination_path)
+                else None
+            )
+            if recovery_source:
+                recovery_snapshot_path = _unique_excel_recovery_snapshot_path(destination_path)
+                recovery_temp = tempfile.NamedTemporaryFile(
+                    delete=False, suffix='.pending.xlsx', dir=destination_dir
+                )
+                recovery_temp_path = recovery_temp.name
+                recovery_temp.close()
+                shutil.copy2(recovery_source, recovery_temp_path)
+                if not _is_valid_xlsx_file(recovery_temp_path):
+                    raise ValueError('Excel recovery snapshot validation failed')
+                os.replace(recovery_temp_path, recovery_snapshot_path)
+                recovery_temp_path = None
+
+        if _is_valid_xlsx_file(destination_path):
+            backup_temp = tempfile.NamedTemporaryFile(
+                delete=False, suffix='.pending.xlsx', dir=destination_dir
+            )
+            backup_temp_path = backup_temp.name
+            backup_temp.close()
+            shutil.copy2(destination_path, backup_temp_path)
+            if not _is_valid_xlsx_file(backup_temp_path):
+                raise ValueError('Excel backup validation failed')
+            os.replace(backup_temp_path, backup_path)
+            backup_temp_path = None
+
+        os.replace(workbook_temp_path, destination_path)
+        workbook_temp_path = None
+        return recovery_snapshot_path
+    finally:
+        for temp_path in (workbook_temp_path, backup_temp_path, recovery_temp_path):
+            if temp_path:
+                try:
+                    if os.path.exists(temp_path):
+                        os.unlink(temp_path)
+                except Exception:
+                    pass
+
+
+_excel_path_locks = {}
+_excel_path_locks_guard = threading.Lock()
+
+
+def _get_excel_path_lock(file_path):
+    key = os.path.normcase(os.path.realpath(os.path.abspath(file_path)))
+    with _excel_path_locks_guard:
+        lock = _excel_path_locks.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _excel_path_locks[key] = lock
+        return lock
+
+
+_MAIN_EXCEL_SESSION_ID_PATTERN = re.compile(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+    re.IGNORECASE,
+)
+_MAIN_EXCEL_SESSION_MANIFEST_MARKER = 'CNC_COSTIFY_MAIN_EXCEL_SESSIONS_V1'
+_MAIN_EXCEL_SESSION_MANIFEST_BASE_NAME = '__CNC_MAIN_SESSIONS'
+_MISSING_MAIN_EXCEL_SESSION = object()
+_MAIN_COMPACT_EXCEL_HEADER_FILL = 'FF227ACB'
+_MAIN_COMPACT_EXCEL_HEADERS = (
+    'Date', 'Image', 'Workpiece Name', 'Material', 'Stock Mat Size (mm)',
+    'Material Cost (THB)', 'CNC+Process/ชิ้น (THB)', 'Quantity',
+    'Total Price (THB)', 'Price Note', 'Condition Note',
+)
+# Home Excel display footprint only: 70% of V5.98; source PNG data is unchanged.
+_MAIN_EXCEL_IMAGE_MAX_DISPLAY_PX = 81.9
+_MAIN_EXCEL_IMAGE_ROW_HEIGHT = 68.25
+_MAIN_EXCEL_IMAGE_COLUMN_WIDTH = 13.65
+_MAIN_COMPACT_EXCEL_COLUMN_WIDTHS = (20, _MAIN_EXCEL_IMAGE_COLUMN_WIDTH, 22, 13, 22, 18, 23, 10, 18, 42, 30)
+
+
+class _InvalidMainExcelSessionError(ValueError):
+    code = 'INVALID_EXCEL_SESSION'
+
+
+class _MainExcelSessionManifestConflictError(ValueError):
+    code = 'SESSION_MANIFEST_CONFLICT'
+
+
+def _style_openpyxl_main_compact_sheet(sheet, data_row_number=None):
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    actual_headers = [sheet.cell(row=1, column=index).value for index in range(1, sheet.max_column + 1)]
+    while actual_headers and (actual_headers[-1] is None or str(actual_headers[-1]).strip() == ''):
+        actual_headers.pop()
+    if len(actual_headers) != len(_MAIN_COMPACT_EXCEL_HEADERS):
+        return False
+    for index, expected in enumerate(_MAIN_COMPACT_EXCEL_HEADERS):
+        actual = str(actual_headers[index] or '').strip()
+        if index == 1:
+            if actual.casefold() not in {'image', 'รูป', 'workpiece image', 'รูปชิ้นงาน'}:
+                return False
+        elif actual != expected:
+            return False
+
+    header_fill = PatternFill(fill_type='solid', fgColor=_MAIN_COMPACT_EXCEL_HEADER_FILL)
+    header_font = Font(name='Calibri', size=11, bold=True, color='FFFFFFFF')
+    for column_number, width in enumerate(_MAIN_COMPACT_EXCEL_COLUMN_WIDTHS, start=1):
+        # Existing saved images keep their old size and must not overflow a
+        # newly narrowed image column when another Home row is appended.
+        if column_number == 2 and sheet._images:
+            width = max(width, sheet.column_dimensions['B'].width or 0)
+        sheet.column_dimensions[get_column_letter(column_number)].width = width
+        cell = sheet.cell(row=1, column=column_number)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+    sheet.row_dimensions[1].height = 24
+    sheet.freeze_panes = 'A2'
+
+    if data_row_number is None:
+        return True
+    sheet.row_dimensions[data_row_number].height = max(sheet.row_dimensions[data_row_number].height or 15, _MAIN_EXCEL_IMAGE_ROW_HEIGHT)
+    for column_number in range(1, len(_MAIN_COMPACT_EXCEL_HEADERS) + 1):
+        horizontal = 'center' if column_number in {2, 4, 5, 8} else 'left'
+        sheet.cell(row=data_row_number, column=column_number).alignment = Alignment(
+            horizontal=horizontal,
+            vertical='center',
+            wrap_text=column_number >= 10,
+        )
+    for column_number in (6, 7, 9):
+        cell = sheet.cell(row=data_row_number, column=column_number)
+        cell.number_format = 'General'
+        cell.alignment = Alignment(horizontal='right', vertical='center')
+    sheet.cell(row=data_row_number, column=8).number_format = '0'
+    return True
+
+
+def _normalize_main_excel_session_id(session_id):
+    normalized = session_id.strip().lower() if isinstance(session_id, str) else ''
+    if not _MAIN_EXCEL_SESSION_ID_PATTERN.fullmatch(normalized):
+        raise _InvalidMainExcelSessionError('Invalid main Excel session id')
+    return normalized
+
+
+def _main_excel_session_hash(session_id):
+    normalized = str(session_id or '').strip().lower()
+    return hashlib.sha256(normalized.encode('utf-8')).hexdigest()[:6].upper()
+
+
+def _format_main_excel_session_sheet_name(value=None, session_id=None, collision_index=1):
+    current = value if isinstance(value, datetime) else datetime.now()
+    session_hash = _main_excel_session_hash(session_id)
+    collision_suffix = (
+        f'~{_base36(collision_index)}'
+        if isinstance(collision_index, int) and not isinstance(collision_index, bool) and collision_index >= 2
+        else ''
+    )
+    return current.strftime('STEP %d-%m-%y %H.%M') + collision_suffix + ' ' + session_hash
+
+
+def _base36(value):
+    digits = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    number = int(value)
+    encoded = ''
+    while number:
+        number, remainder = divmod(number, 36)
+        encoded = digits[remainder] + encoded
+    return encoded or '0'
+
+
+def _unique_openpyxl_main_session_sheet_name(workbook, value, session_id):
+    collision_index = 1
+    sheet_name = _format_main_excel_session_sheet_name(value, session_id, collision_index)
+    existing_names = {name.casefold() for name in workbook.sheetnames}
+    while sheet_name.casefold() in existing_names:
+        collision_index += 1
+        sheet_name = _format_main_excel_session_sheet_name(value, session_id, collision_index)
+        if len(sheet_name) > 31:
+            raise _MainExcelSessionManifestConflictError(
+                'Main Excel session worksheet collision limit exceeded'
+            )
+    return sheet_name
+
+
+def _unique_openpyxl_sheet_name(workbook, base_name):
+    sheet_name = str(base_name or '')[:31]
+    counter = 2
+    existing_names = {name.lower() for name in workbook.sheetnames}
+    while sheet_name.lower() in existing_names:
+        suffix = f' ({counter})'
+        counter += 1
+        sheet_name = f'{str(base_name or "")[:31 - len(suffix)]}{suffix}'
+    return sheet_name
+
+
+def _find_openpyxl_sheet_case_insensitive(workbook, sheet_name):
+    requested = str(sheet_name or '').casefold()
+    for sheet in workbook.worksheets:
+        if sheet.title.casefold() == requested:
+            return sheet
+    return None
+
+
+def _openpyxl_cell_value_without_create(sheet, row, column):
+    cell = sheet._cells.get((row, column))
+    return cell.value if cell is not None else None
+
+
+def _is_owned_openpyxl_main_session_sheet_name(sheet_name, session_id):
+    expected_hash = re.escape(_main_excel_session_hash(session_id))
+    ownership_pattern = re.compile(
+        rf'^STEP \d{{2}}-\d{{2}}-\d{{2}} \d{{2}}\.\d{{2}}'
+        rf'(?:~[0-9A-Z]+)? {expected_hash}(?: \(\d+\))?$',
+        re.IGNORECASE,
+    )
+    return ownership_pattern.fullmatch(str(sheet_name or '')) is not None
+
+
+def _find_openpyxl_main_session_manifests(workbook):
+    return [
+        sheet for sheet in workbook.worksheets
+        if _openpyxl_cell_value_without_create(sheet, 1, 1) == _MAIN_EXCEL_SESSION_MANIFEST_MARKER
+    ]
+
+
+def _validate_openpyxl_main_session_manifest(workbook):
+    manifests = _find_openpyxl_main_session_manifests(workbook)
+    if len(manifests) > 1:
+        raise _MainExcelSessionManifestConflictError(
+            'Multiple main Excel session manifests found'
+        )
+    if not manifests:
+        return None, {}, 0
+
+    manifest = manifests[0]
+    expected_headers = ['Session ID', 'Worksheet Name', 'Worksheet ID']
+    actual_headers = [
+        _openpyxl_cell_value_without_create(manifest, 2, index)
+        for index in range(1, 4)
+    ]
+    if actual_headers != expected_headers:
+        raise _MainExcelSessionManifestConflictError(
+            'Invalid main Excel session manifest schema'
+        )
+
+    mappings = {}
+    session_ids = set()
+    target_names = set()
+    orphan_row_numbers = []
+    for row_number in range(3, manifest.max_row + 1):
+        values = [
+            _openpyxl_cell_value_without_create(manifest, row_number, index)
+            for index in range(1, 4)
+        ]
+        if all(value is None or str(value).strip() == '' for value in values):
+            continue
+
+        raw_session_id, raw_sheet_name, _raw_worksheet_id = values
+        session_id = raw_session_id.strip().lower() if isinstance(raw_session_id, str) else ''
+        sheet_name = raw_sheet_name.strip() if isinstance(raw_sheet_name, str) else ''
+        if (
+            not _MAIN_EXCEL_SESSION_ID_PATTERN.fullmatch(session_id)
+            or not sheet_name
+            or len(sheet_name) > 31
+            or re.search(r'[\\/?*\[\]:]', sheet_name)
+        ):
+            raise _MainExcelSessionManifestConflictError(
+                f'Invalid main Excel session mapping at row {row_number}'
+            )
+        if not _is_owned_openpyxl_main_session_sheet_name(sheet_name, session_id):
+            raise _MainExcelSessionManifestConflictError(
+                f'Main Excel session mapping ownership mismatch at row {row_number}'
+            )
+
+        target_key = sheet_name.casefold()
+        # Duplicate metadata remains ambiguous even when one target worksheet
+        # is missing. Only a unique, otherwise-valid orphan can be cleaned up.
+        if session_id in session_ids or target_key in target_names:
+            raise _MainExcelSessionManifestConflictError(
+                f'Duplicate main Excel session mapping at row {row_number}'
+            )
+        session_ids.add(session_id)
+        target_names.add(target_key)
+        target_sheet = _find_openpyxl_sheet_case_insensitive(workbook, sheet_name)
+        if target_sheet is None:
+            # Old STEP quote sheets can be intentionally removed by the user.
+            # A correctly owned UUID/hash row with no target is stale manifest
+            # metadata, not workbook corruption. Cleanup is deferred until the
+            # complete manifest has passed validation.
+            orphan_row_numbers.append(row_number)
+            continue
+        if target_sheet is manifest:
+            raise _MainExcelSessionManifestConflictError(
+                f'Missing main Excel session worksheet at row {row_number}'
+            )
+        mappings[session_id] = target_sheet
+
+    for row_number in orphan_row_numbers:
+        for column_number in range(1, 4):
+            manifest.cell(row=row_number, column=column_number).value = None
+
+    manifest.sheet_state = 'veryHidden'
+    for row_number in range(3, manifest.max_row + 1):
+        raw_session_id = manifest.cell(row=row_number, column=1).value
+        normalized_session_id = raw_session_id.strip().lower() if isinstance(raw_session_id, str) else ''
+        mapped_sheet = mappings.get(normalized_session_id)
+        if mapped_sheet is not None:
+            manifest.cell(row=row_number, column=2).value = mapped_sheet.title
+            # Numeric worksheet IDs are not stable across OpenPyXL round-trips.
+            manifest.cell(row=row_number, column=3).value = None
+    return manifest, mappings, len(orphan_row_numbers)
+
+
+def _ensure_openpyxl_main_session_manifest(workbook):
+    manifest_name = _unique_openpyxl_sheet_name(
+        workbook,
+        _MAIN_EXCEL_SESSION_MANIFEST_BASE_NAME,
+    )
+    manifest = workbook.create_sheet(manifest_name)
+    manifest.sheet_state = 'veryHidden'
+    manifest.cell(row=1, column=1).value = _MAIN_EXCEL_SESSION_MANIFEST_MARKER
+    manifest.append(['Session ID', 'Worksheet Name', 'Worksheet ID'])
+    return manifest
+
+
+def _is_blank_openpyxl_default_sheet(workbook):
+    return (
+        len(workbook.worksheets) == 1
+        and workbook.active.title == 'Sheet'
+        and workbook.active.max_row == 1
+        and workbook.active.max_column == 1
+        and all(cell.value is None for cell in workbook.active._cells.values())
+    )
+
+
+def _move_new_openpyxl_sheet_first(workbook, sheet):
+    """Focus only a newly created quote sheet without changing old sheet data."""
+    from openpyxl.workbook.views import BookView
+
+    if sheet.sheet_state != 'visible':
+        raise ValueError('A new quote worksheet must be visible')
+    # Use all tab names, including chart sheets, rather than worksheet-only
+    # indexes. Moving an existing object preserves formulas, names and images.
+    previous_index = workbook.sheetnames.index(sheet.title)
+    if previous_index:
+        workbook.move_sheet(sheet, offset=-previous_index)
+    workbook.active = sheet
+    if not workbook.views:
+        workbook.views = [BookView()]
+    for view in workbook.views:
+        view.firstSheet = 0
+        view.activeTab = 0
+    for title in workbook.sheetnames:
+        candidate = workbook[title]
+        for view in getattr(getattr(candidate, 'views', None), 'sheetView', ()):
+            if hasattr(view, 'tabSelected'):
+                view.tabSelected = candidate is sheet
+
+
+def _resolve_openpyxl_main_session_sheet(
+    workbook,
+    session_id=_MISSING_MAIN_EXCEL_SESSION,
+    now=None,
+):
+    # Older renderers did not send a session id. Preserve their original
+    # append-to-Data behavior instead of creating a new worksheet per save.
+    if session_id is _MISSING_MAIN_EXCEL_SESSION:
+        legacy_sheet = _find_openpyxl_sheet_case_insensitive(workbook, 'Data')
+        if legacy_sheet is None:
+            if _is_blank_openpyxl_default_sheet(workbook):
+                workbook.active.title = 'Data'
+                legacy_sheet = workbook.active
+            else:
+                legacy_sheet = workbook.create_sheet('Data')
+            _move_new_openpyxl_sheet_first(workbook, legacy_sheet)
+        return legacy_sheet, legacy_sheet.title, 0
+
+    normalized_session_id = _normalize_main_excel_session_id(session_id)
+    manifest, mappings, orphan_mappings_repaired = _validate_openpyxl_main_session_manifest(workbook)
+    mapped_sheet = mappings.get(normalized_session_id)
+    if mapped_sheet is not None:
+        return mapped_sheet, mapped_sheet.title, orphan_mappings_repaired
+
+    has_blank_default = (
+        _is_blank_openpyxl_default_sheet(workbook)
+    )
+    sheet_name = _unique_openpyxl_main_session_sheet_name(
+        workbook,
+        now,
+        normalized_session_id,
+    )
+    if has_blank_default:
+        workbook.active.title = sheet_name
+        sheet = workbook.active
+    else:
+        sheet = workbook.create_sheet(sheet_name)
+
+    session_manifest = manifest or _ensure_openpyxl_main_session_manifest(workbook)
+    mapping_row = session_manifest.max_row + 1
+    session_manifest.cell(row=mapping_row, column=1).value = normalized_session_id
+    session_manifest.cell(row=mapping_row, column=2).value = sheet.title
+    # ExcelJS uses this optional column to validate mappings it created. Leave
+    # it empty here because openpyxl does not retain Excel's stable sheetId on
+    # load; an empty value is intentionally accepted by the shared JS reader.
+    session_manifest.cell(row=mapping_row, column=3).value = None
+    _move_new_openpyxl_sheet_first(workbook, sheet)
+    return sheet, sheet.title, orphan_mappings_repaired
+
+
 @app.route('/api/save-excel', methods=['POST'])
 def api_save_excel():
-    """Browser fallback: save results to Excel 'Data' sheet (compatible with Electron behavior)."""
+    """Browser fallback: save Main results to the current quote-session sheet."""
+    path_lock = None
+    path_lock_acquired = False
     try:
         payload = request.get_json(silent=True, force=True) or {}
+        if not isinstance(payload, dict):
+            return jsonify({'ok': False, 'error': 'Invalid payload'}), 400
         file_path = payload.get('filePath')
         headers = payload.get('headers')
         row = payload.get('row')
+        thumbnail_header = str(payload.get('thumbnailHeader') or 'Image').strip()[:40] or 'Image'
+        thumbnail = payload.get('thumbnail')
+        sheet_session_id = (
+            payload['sheetSessionId']
+            if 'sheetSessionId' in payload
+            else _MISSING_MAIN_EXCEL_SESSION
+        )
+        thumbnail_provided = 'thumbnail' in payload
         if not file_path or not isinstance(headers, list) or not isinstance(row, list):
             return jsonify({'ok': False, 'error': 'Invalid payload'}), 400
+        if sheet_session_id is not _MISSING_MAIN_EXCEL_SESSION:
+            try:
+                _normalize_main_excel_session_id(sheet_session_id)
+            except _InvalidMainExcelSessionError:
+                return jsonify({
+                    'ok': False,
+                    'error': 'INVALID_EXCEL_SESSION',
+                    'message': 'Invalid Excel session.',
+                }), 400
         headers = [("Condition Note" if str(h) == "Sandblast Note" else h) for h in headers]
+
+        path_lock = _get_excel_path_lock(file_path)
+        path_lock.acquire()
+        path_lock_acquired = True
 
         import os
         dir_path = os.path.dirname(file_path)
@@ -2842,6 +2346,8 @@ def api_save_excel():
 
         try:
             from openpyxl import Workbook, load_workbook
+            from openpyxl.drawing.image import Image as OpenpyxlImage
+            from openpyxl.utils import get_column_letter
         except Exception as e:
             return jsonify({'ok': False, 'error': 'openpyxl not installed'}), 501
 
@@ -2853,11 +2359,27 @@ def api_save_excel():
                 # Common case: file locked by Excel
                 msg = str(e)
                 if 'in use' in msg or 'Permission denied' in msg or 'Access is denied' in msg:
-                    return jsonify({'ok': False, 'error': 'EBUSY: file is open/locked'}), 423
+                    return jsonify({'ok': False, 'error': 'FILE_BUSY', 'message': 'Excel file is open. Please close it and try again.'}), 423
                 return jsonify({'ok': False, 'error': msg}), 500
         if wb is None:
             wb = Workbook()
-        sheet = wb['Data'] if 'Data' in wb.sheetnames else wb.create_sheet('Data', 0)
+        try:
+            sheet, sheet_name, orphan_mappings_repaired = _resolve_openpyxl_main_session_sheet(
+                wb,
+                sheet_session_id,
+            )
+        except _InvalidMainExcelSessionError:
+            return jsonify({
+                'ok': False,
+                'error': 'INVALID_EXCEL_SESSION',
+                'message': 'Invalid Excel session.',
+            }), 400
+        except _MainExcelSessionManifestConflictError:
+            return jsonify({
+                'ok': False,
+                'error': 'SESSION_MANIFEST_CONFLICT',
+                'message': 'Excel quote-session data is inconsistent. Please use another workbook or restore a valid backup.',
+            }), 409
 
         # sanitize existing header row
         if sheet.max_row >= 1:
@@ -2865,23 +2387,106 @@ def api_save_excel():
             for c in r1:
                 if c.value == "Sandblast Note":
                     c.value = "Condition Note"
-        # Add headers if first row empty
-        if sheet.max_row == 1 and sheet.max_column == 1 and (sheet.cell(row=1, column=1).value is None):
-            sheet.append(headers)
-        # Always append data row
-        sheet.append(row)
+        sheet_is_empty = (
+            sheet.max_row == 1
+            and sheet.max_column == 1
+            and all(cell.value is None for cell in sheet._cells.values())
+        )
+        image_headers = {'image', 'รูป', 'workpiece image', 'รูปชิ้นงาน'}
+        image_column = None
+        if not sheet_is_empty:
+            for column_number in range(1, sheet.max_column + 1):
+                value = sheet.cell(row=1, column=column_number).value
+                if str(value or '').strip().lower() in image_headers:
+                    image_column = column_number
+                    break
+
+        include_image_column = thumbnail_provided or image_column is not None
+        if sheet_is_empty:
+            output_headers = list(headers)
+            if include_image_column:
+                image_column = 2
+                output_headers.insert(image_column - 1, thumbnail_header)
+            for index, header in enumerate(output_headers, start=1):
+                sheet.cell(row=1, column=index).value = header
+        else:
+            if include_image_column and image_column is None:
+                # Match the PDF/JPG export layout by placing the image in column
+                # B and shifting the complete legacy columns together.
+                image_column = 2
+                _prepare_openpyxl_formulas_for_insert(wb, sheet, image_column)
+                sheet.insert_cols(image_column, 1)
+                sheet.cell(row=1, column=image_column).value = thumbnail_header
+            mapped_headers = list(headers)
+            if image_column is not None:
+                while len(mapped_headers) < image_column - 1:
+                    mapped_headers.append('')
+                if image_column <= len(mapped_headers):
+                    mapped_headers.insert(image_column - 1, thumbnail_header)
+                else:
+                    mapped_headers.append(thumbnail_header)
+            for index, header in enumerate(mapped_headers, start=1):
+                cell = sheet.cell(row=1, column=index)
+                if (cell.value is None or str(cell.value).strip() == '') and header != '':
+                    cell.value = header
+
+        output_row = [None if isinstance(value, str) and value.strip() == '' else value for value in row]
+        if image_column is not None:
+            while len(output_row) < image_column - 1:
+                output_row.append(None)
+            if image_column <= len(output_row):
+                output_row.insert(image_column - 1, None)
+            else:
+                output_row.append(None)
+        sheet.append(output_row)
+        _style_openpyxl_main_compact_sheet(sheet, sheet.max_row)
+
+        if image_column is not None:
+            sheet.column_dimensions[get_column_letter(image_column)].width = max(
+                sheet.column_dimensions[get_column_letter(image_column)].width or 0,
+                _MAIN_EXCEL_IMAGE_COLUMN_WIDTH
+            )
+            try:
+                import re
+                data_url = str(thumbnail.get('dataUrl') or '') if isinstance(thumbnail, dict) else ''
+                match = re.fullmatch(r'data:image/(png|jpe?g);base64,([A-Za-z0-9+/=]+)', data_url, re.IGNORECASE)
+                if match and len(match.group(2)) <= ((512 * 1024 * 4 + 2) // 3) + 4:
+                    image_bytes = base64.b64decode(match.group(2), validate=True)
+                    is_png = match.group(1).lower() == 'png'
+                    valid_signature = (
+                        image_bytes.startswith(b'\x89PNG\r\n\x1a\n') if is_png
+                        else image_bytes.startswith(b'\xff\xd8')
+                    )
+                    if image_bytes and len(image_bytes) <= 512 * 1024 and valid_signature:
+                        excel_image = OpenpyxlImage(io.BytesIO(image_bytes))
+                        source_width = max(1, float(thumbnail.get('width') or excel_image.width or 1))
+                        source_height = max(1, float(thumbnail.get('height') or excel_image.height or 1))
+                        image_scale = min(_MAIN_EXCEL_IMAGE_MAX_DISPLAY_PX / source_width, _MAIN_EXCEL_IMAGE_MAX_DISPLAY_PX / source_height)
+                        excel_image.width = max(1, source_width * image_scale)
+                        excel_image.height = max(1, source_height * image_scale)
+                        sheet.row_dimensions[sheet.max_row].height = max(sheet.row_dimensions[sheet.max_row].height or 15, _MAIN_EXCEL_IMAGE_ROW_HEIGHT)
+                        sheet.add_image(excel_image, f'{get_column_letter(image_column)}{sheet.max_row}')
+            except Exception as image_error:
+                app.logger.warning('Main Excel 3D thumbnail was skipped: %s', image_error)
 
         try:
-            wb.save(file_path)
+            _save_openpyxl_workbook_safely(
+                wb,
+                file_path,
+                create_recovery_snapshot=orphan_mappings_repaired > 0,
+            )
         except Exception as e:
             msg = str(e)
             if 'in use' in msg or 'Permission denied' in msg or 'Access is denied' in msg:
-                return jsonify({'ok': False, 'error': 'EBUSY: file is open/locked'}), 423
+                return jsonify({'ok': False, 'error': 'FILE_BUSY', 'message': 'Excel file is open. Please close it and try again.'}), 423
             return jsonify({'ok': False, 'error': msg}), 500
-        return jsonify({'ok': True})
+        return jsonify({'ok': True, 'sheetName': sheet_name})
     except Exception as e:
         app.logger.exception('api_save_excel failed')
         return jsonify({'ok': False, 'error': str(e)}), 500
+    finally:
+        if path_lock is not None and path_lock_acquired:
+            path_lock.release()
 
 
 @app.route('/api/open-file', methods=['POST', 'OPTIONS'])
@@ -2956,11 +2561,22 @@ def api_get_fallback(subpath):
         })
     return jsonify({'ok': False, 'error': 'Unknown endpoint'}), 404
 
+_PUBLIC_STATIC_FILES = frozenset({
+    'CNC_Costify_AI_V6.html',
+    'PDF_JPG_Costify.html',
+    'Assembly_File.html',
+    'Part_Library.html',
+    'STLLoader.js',
+    'step-converter.js',
+    'favicon.ico',
+})
+_PUBLIC_STATIC_PREFIXES = ('vendor/', 'assets/')
+
 # Static catch-all must be declared AFTER API routes to avoid shadowing them
 @app.route('/<path:path>')
 def serve_file(path):
     try:
-        app.logger.info(f"serve_file route called path='{path}'")
+        app.logger.debug(f"serve_file route called path='{path}'")
     except Exception:
         pass
     # Special-case: ensure /api/health always returns 200 even if catch-all matched
@@ -2969,13 +2585,21 @@ def serve_file(path):
     except Exception:
         p = path
     if p == 'api/health':
+        if not _is_trusted_desktop_request():
+            return jsonify({'ok': False, 'error': 'LOCAL_ONLY'}), 403
         return jsonify({
             'ok': True,
             'status': 'running',
             'occ_available': bool(OCC_AVAILABLE),
             'time': time.time()
         })
-    return send_from_directory(BASE_DIR, path)
+    normalized = p.replace('\\', '/').lstrip('/')
+    parts = normalized.split('/')
+    if '..' in parts or any(part.startswith('.') for part in parts):
+        return jsonify({'ok': False, 'error': 'FORBIDDEN'}), 403
+    if normalized not in _PUBLIC_STATIC_FILES and not normalized.startswith(_PUBLIC_STATIC_PREFIXES):
+        return jsonify({'ok': False, 'error': 'FORBIDDEN'}), 403
+    return send_from_directory(BASE_DIR, normalized)
 
 if __name__ == '__main__':
     # Determine port:
@@ -2985,13 +2609,14 @@ if __name__ == '__main__':
         _is_frozen = getattr(sys, 'frozen', False)
     except Exception:
         _is_frozen = False
-    if _is_frozen:
-        _port = 5001
-    else:
-        try:
-            _port = int(os.environ.get('FLASK_PORT', '5002'))
-        except Exception:
-            _port = 5002
+    # Allow an explicit port in both source and packaged builds. Production
+    # still defaults to 5001, while release smoke tests can run side-by-side
+    # with the installed application without stopping it.
+    _default_port = '5001' if _is_frozen else '5002'
+    try:
+        _port = int(os.environ.get('FLASK_PORT', _default_port))
+    except Exception:
+        _port = int(_default_port)
     app.logger.info(f"Starting CNC Costify AI Flask API on port {_port} | log_dir={LOG_DIR}")
     try:
         app.logger.info(f"URL Map: {app.url_map}")

@@ -4,6 +4,7 @@ import { Activity, Infinity as InfinityIcon, KeyRound } from "lucide-react";
 
 type Quota = {
   plan: string;
+  period?: "day" | "month" | "unlimited";
   limit: number | null;
   used: number;
   remaining: number;
@@ -54,13 +55,15 @@ export function AccountUsageCard({ locale }: { locale: string }) {
   if (!quota) return null;
 
   // license.dat reported by Desktop overrides the Free counter — paid yearly/lifetime
-  // users should see "Unlimited (XXX days left)" instead of "0/3 files".
+  // users should see "Unlimited (XXX days left)" instead of an online quota counter.
   const hasLocalLicense = !!(localLicense && (localLicense.status === "active" || localLicense.status === "grace"));
 
   const isUnlimited = quota.limit === null;
   const pct = isUnlimited ? 100 : Math.round((quota.used / (quota.limit || 1)) * 100);
-  const hoursLeft = Math.floor(quota.resetInMs / (60 * 60 * 1000));
+  const daysUntilReset = Math.floor(quota.resetInMs / (24 * 60 * 60 * 1000));
+  const hoursLeft = Math.floor((quota.resetInMs % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
   const minutesLeft = Math.floor((quota.resetInMs % (60 * 60 * 1000)) / (60 * 1000));
+  const isMonthlyWindow = quota.period === "month";
 
   function formatExpiry(iso: string | null): string {
     if (!iso) return "—";
@@ -121,11 +124,15 @@ export function AccountUsageCard({ locale }: { locale: string }) {
         <div className="flex items-center gap-2">
           <Activity size={20} className="text-blue-600" />
           <h2 className="text-xl font-black text-slate-900">
-            {locale === "th" ? "การใช้งานวันนี้" : "Today's Usage"}
+            {locale === "th"
+              ? (isMonthlyWindow ? "การใช้งานเดือนนี้" : "การใช้งานวันนี้")
+              : (isMonthlyWindow ? "This Month's Usage" : "Today's Usage")}
           </h2>
         </div>
         <span className="text-xs text-slate-500">
-          {locale === "th" ? `รีเซ็ตในอีก ${hoursLeft} ชม. ${minutesLeft} นาที` : `Resets in ${hoursLeft}h ${minutesLeft}m`}
+          {locale === "th"
+            ? (isMonthlyWindow ? `รีเซ็ตเดือนถัดไป · อีก ${daysUntilReset} วัน ${hoursLeft} ชม.` : `รีเซ็ตในอีก ${hoursLeft} ชม. ${minutesLeft} นาที`)
+            : (isMonthlyWindow ? `Resets next month · ${daysUntilReset}d ${hoursLeft}h` : `Resets in ${hoursLeft}h ${minutesLeft}m`)}
         </span>
       </div>
 
@@ -169,9 +176,13 @@ export function AccountUsageCard({ locale }: { locale: string }) {
           </div>
           {quota.remaining === 0 && (
             <p className="mt-3 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-3">
-              {locale === "th"
-                ? "📌 คุณใช้ครบโควต้าฟรีของวันนี้แล้ว — อัปเกรดเพื่อใช้ไฟล์ไม่จำกัด"
-                : "📌 Daily free quota reached — upgrade for unlimited files."}
+              {isMonthlyWindow
+                ? (locale === "th"
+                    ? "📌 คุณใช้ครบโควต้าฟรี 15 STEP ของเดือนนี้แล้ว — รอรีเซ็ตเดือนถัดไปหรืออัปเกรด"
+                    : "📌 This month's 15 STEP Free quota is reached — wait for next month or upgrade.")
+                : (locale === "th"
+                    ? "📌 คุณใช้ครบโควต้าของวันนี้แล้ว — รอรีเซ็ตวันถัดไปหรืออัปเกรด"
+                    : "📌 Today's quota is reached — wait for the daily reset or upgrade.")}
             </p>
           )}
         </>

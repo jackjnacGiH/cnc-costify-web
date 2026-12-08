@@ -1,0 +1,1391 @@
+<!doctype html>
+<html lang="th">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="data:,">
+    <title>Part Price Library · CNC Costify AI</title>
+    <style>
+        :root {
+            color-scheme: light;
+            --ink: #0f172a;
+            --muted: #64748b;
+            --line: #dbe3f0;
+            --line-strong: #c7d2fe;
+            --panel: rgba(255, 255, 255, .94);
+            --blue: #2563eb;
+            --indigo: #4f46e5;
+            --violet: #7c3aed;
+            --green: #059669;
+            --amber: #d97706;
+            --red: #dc2626;
+            --focus: 0 0 0 3px rgba(37, 99, 235, .24);
+            font-family: Inter, "Sarabun", "Segoe UI", Tahoma, sans-serif;
+        }
+        * { box-sizing: border-box; }
+        html, body { width: 100%; min-width: 0; height: 100%; margin: 0; }
+        body {
+            overflow: hidden;
+            color: var(--ink);
+            background:
+                radial-gradient(circle at 8% -8%, rgba(59, 130, 246, .18), transparent 31rem),
+                radial-gradient(circle at 92% 2%, rgba(124, 58, 237, .13), transparent 34rem),
+                linear-gradient(145deg, #eef5ff 0%, #f5f3ff 50%, #edf9fb 100%);
+            font-size: 14px;
+        }
+        button, input, select, textarea { font: inherit; }
+        button { cursor: pointer; }
+        button:disabled { cursor: not-allowed; opacity: .52; }
+        :focus-visible { outline: 0; box-shadow: var(--focus); }
+        .hidden { display: none !important; }
+        .sr-only {
+            position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+            overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+        }
+        .app-shell { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; }
+        .topbar {
+            position: relative; z-index: 15; display: flex; align-items: center; justify-content: space-between;
+            gap: 14px; flex: 0 0 auto; min-height: 64px; padding: 9px 14px;
+            border-bottom: 1px solid rgba(148, 163, 184, .3); background: rgba(255, 255, 255, .88);
+            box-shadow: 0 8px 28px rgba(30, 64, 175, .08); backdrop-filter: blur(18px) saturate(145%);
+        }
+        .module-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .module-mark {
+            display: grid; place-items: center; flex: 0 0 38px; height: 38px; color: #fff;
+            border-radius: 11px; background: linear-gradient(145deg, var(--blue), var(--violet));
+            box-shadow: 0 7px 17px rgba(79, 70, 229, .26); font-size: 19px; font-weight: 900;
+        }
+        .module-title h1 { overflow: hidden; margin: 0; font-size: 17px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+        .module-title p { overflow: hidden; margin: 2px 0 0; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+        .top-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; flex-wrap: wrap; }
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px;
+            padding: 7px 11px; border: 1px solid #cbd5e1; border-radius: 9px; color: #334155;
+            background: rgba(255, 255, 255, .94); font-size: 12px; font-weight: 800;
+            transition: transform .14s ease, border-color .14s ease, box-shadow .14s ease, background .14s ease;
+        }
+        .btn:not(:disabled):hover { transform: translateY(-1px); border-color: #818cf8; box-shadow: 0 5px 12px rgba(51, 65, 85, .1); }
+        .btn-primary { border-color: transparent; color: #fff; background: linear-gradient(135deg, var(--blue), var(--indigo) 58%, var(--violet)); }
+        .btn-green { border-color: #a7f3d0; color: #047857; background: #ecfdf5; }
+        .btn-danger { border-color: #fecaca; color: #b91c1c; background: #fff1f2; }
+        .btn-icon { width: 34px; padding: 0; }
+        .lang-switch { display: inline-flex; padding: 2px; border: 1px solid #cbd5e1; border-radius: 9px; background: #f8fafc; }
+        .lang-switch button { min-height: 28px; padding: 3px 9px; border: 0; border-radius: 7px; color: #64748b; background: transparent; font-size: 11px; font-weight: 900; }
+        .lang-switch button.active { color: #fff; background: var(--blue); box-shadow: 0 3px 9px rgba(37, 99, 235, .22); }
+        .workspace { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 9px; padding: 10px 12px 12px; }
+        .demo-banner {
+            display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 0 0 auto;
+            padding: 8px 11px; border: 1px solid #fde68a; border-radius: 10px; color: #92400e; background: #fffbeb;
+            font-size: 12px; font-weight: 700;
+        }
+        .summary-grid { display: grid; grid-template-columns: repeat(4, minmax(130px, 1fr)); gap: 8px; flex: 0 0 auto; }
+        .summary-card {
+            position: relative; overflow: hidden; min-height: 68px; padding: 10px 12px;
+            border: 1px solid rgba(203, 213, 225, .76); border-radius: 12px; background: var(--panel);
+            box-shadow: 0 7px 22px rgba(30, 64, 175, .06);
+        }
+        .summary-card::after { content: ""; position: absolute; top: -28px; right: -24px; width: 76px; height: 76px; border-radius: 50%; background: rgba(99, 102, 241, .08); }
+        .summary-value { position: relative; z-index: 1; color: #172554; font-size: 22px; font-weight: 900; line-height: 1.05; }
+        .summary-label { position: relative; z-index: 1; margin-top: 4px; color: var(--muted); font-size: 11px; font-weight: 700; }
+        .toolbar {
+            display: flex; align-items: center; gap: 7px; flex: 0 0 auto; padding: 8px;
+            border: 1px solid rgba(203, 213, 225, .8); border-radius: 12px; background: rgba(255, 255, 255, .9);
+            box-shadow: 0 7px 22px rgba(30, 64, 175, .05);
+        }
+        .search-wrap { position: relative; flex: 1 1 320px; min-width: 180px; }
+        .search-wrap svg { position: absolute; top: 50%; left: 10px; width: 16px; height: 16px; color: #94a3b8; transform: translateY(-50%); pointer-events: none; }
+        .field, .select {
+            width: 100%; min-height: 36px; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 9px;
+            color: var(--ink); background: #fff; box-shadow: inset 0 1px 2px rgba(15, 23, 42, .03);
+        }
+        .search-wrap .field { padding-left: 34px; }
+        .select { width: auto; min-width: 145px; }
+        .field:hover, .select:hover { border-color: #a5b4fc; }
+        .field:focus, .select:focus { border-color: var(--blue); outline: 0; box-shadow: var(--focus); }
+        .table-card {
+            position: relative; display: flex; flex-direction: column; flex: 1; min-height: 260px; overflow: hidden;
+            border: 1px solid rgba(203, 213, 225, .86); border-radius: 14px; background: rgba(255, 255, 255, .95);
+            box-shadow: 0 9px 28px rgba(30, 64, 175, .07);
+        }
+        .table-scroll { flex: 1; min-height: 0; overflow: auto; }
+        table { width: 100%; min-width: 1100px; border-spacing: 0; border-collapse: separate; font-size: 12px; }
+        thead th {
+            position: sticky; top: 0; z-index: 6; height: 42px; padding: 8px 9px; border-bottom: 1px solid var(--line-strong);
+            color: #27364f; background: linear-gradient(180deg, #edf3ff, #e8eafb); text-align: left; white-space: nowrap;
+        }
+        tbody td { height: 62px; padding: 7px 9px; border-bottom: 1px solid #e6edf6; color: #334155; vertical-align: middle; background: rgba(255, 255, 255, .96); }
+        tbody tr:hover td { background: #f8faff; }
+        tbody tr.is-archived td { color: #7c8799; background: #f8fafc; }
+        th.col-thumb, td.col-thumb { position: sticky; left: 0; z-index: 4; width: 74px; min-width: 74px; max-width: 74px; text-align: center; }
+        th.col-code, td.col-code { position: sticky; left: 74px; z-index: 4; width: 145px; min-width: 145px; max-width: 145px; box-shadow: 8px 0 13px -14px rgba(15, 23, 42, .95); }
+        thead th.col-thumb, thead th.col-code { z-index: 9; background: linear-gradient(180deg, #edf3ff, #e8eafb); }
+        tbody td.col-thumb, tbody td.col-code { background: #fff; }
+        tbody tr:hover td.col-thumb, tbody tr:hover td.col-code { background: #f8faff; }
+        tbody tr.is-archived td.col-thumb, tbody tr.is-archived td.col-code { background: #f8fafc; }
+        .thumb-button {
+            position: relative; display: inline-grid; place-items: center; width: 46px; height: 46px; padding: 0;
+            overflow: hidden; border: 1px solid #cbd5e1; border-radius: 9px; color: #64748b; background: #f8fafc;
+        }
+        .thumb-button:hover { border-color: #6366f1; }
+        .thumb-button img { display: block; width: 100%; height: 100%; object-fit: cover; }
+        .thumb-count { position: absolute; right: 2px; bottom: 2px; min-width: 18px; padding: 1px 4px; border-radius: 999px; color: #fff; background: rgba(15, 23, 42, .8); font-size: 9px; font-weight: 900; }
+        .part-code { overflow: hidden; color: #172554; font-weight: 900; text-overflow: ellipsis; white-space: nowrap; }
+        .part-name { min-width: 180px; max-width: 280px; font-weight: 750; overflow-wrap: anywhere; }
+        .supplier { min-width: 155px; }
+        .supplier-part { min-width: 155px; color: #475569; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+        .price { min-width: 130px; color: #047857; font-size: 14px; font-weight: 900; font-variant-numeric: tabular-nums; text-align: right; }
+        .updated { min-width: 145px; color: #64748b; font-variant-numeric: tabular-nums; }
+        .badge { display: inline-flex; align-items: center; min-height: 21px; padding: 3px 7px; border-radius: 999px; font-size: 10px; font-weight: 900; }
+        .badge-active { color: #047857; background: #d1fae5; }
+        .badge-archived { color: #64748b; background: #e2e8f0; }
+        .row-actions { display: flex; align-items: center; gap: 5px; min-width: 208px; }
+        .row-action { min-height: 29px; padding: 5px 8px; border: 1px solid #d8e0eb; border-radius: 7px; color: #475569; background: #fff; font-size: 10px; font-weight: 900; }
+        .row-action:hover { border-color: #818cf8; color: #4338ca; background: #f5f3ff; }
+        .row-action.danger:hover { border-color: #fda4af; color: #be123c; background: #fff1f2; }
+        .empty-state, .loading-state {
+            position: absolute; inset: 43px 0 44px; z-index: 3; display: grid; place-items: center;
+            padding: 24px; color: var(--muted); background: rgba(248, 250, 252, .92); text-align: center;
+        }
+        .empty-card { max-width: 430px; }
+        .empty-icon { display: grid; place-items: center; width: 58px; height: 58px; margin: 0 auto 10px; border-radius: 16px; color: #4f46e5; background: #eef2ff; font-size: 26px; }
+        .empty-title { color: #1e293b; font-size: 15px; font-weight: 900; }
+        .empty-copy { margin-top: 4px; font-size: 12px; line-height: 1.5; }
+        .spinner { width: 34px; height: 34px; border: 3px solid #dbeafe; border-top-color: var(--blue); border-radius: 50%; animation: spin .7s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .pagination {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 0 0 44px;
+            padding: 6px 9px; border-top: 1px solid #e2e8f0; color: #64748b; background: #f8fafc; font-size: 11px;
+        }
+        .page-controls { display: flex; align-items: center; gap: 5px; }
+        .page-button { display: grid; place-items: center; min-width: 30px; min-height: 29px; padding: 4px 8px; border: 1px solid #d8e0eb; border-radius: 7px; color: #475569; background: #fff; font-size: 11px; font-weight: 800; }
+        .page-button.active { border-color: var(--blue); color: #fff; background: var(--blue); }
+        .drawer-backdrop { position: fixed; inset: 0; z-index: 70; background: rgba(15, 23, 42, .46); backdrop-filter: blur(2px); }
+        .drawer {
+            position: fixed; top: 0; right: 0; z-index: 75; display: flex; flex-direction: column;
+            width: min(620px, 94vw); height: 100%; background: #fff; box-shadow: -22px 0 55px rgba(15, 23, 42, .23);
+            animation: drawer-in .2s ease-out;
+        }
+        @keyframes drawer-in { from { transform: translateX(24px); opacity: .5; } to { transform: translateX(0); opacity: 1; } }
+        .drawer-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 0 0 auto; padding: 15px 17px; border-bottom: 1px solid #e2e8f0; background: linear-gradient(180deg, #f8fbff, #fff); }
+        .drawer-header h2 { margin: 0; font-size: 17px; }
+        .drawer-header p { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
+        .drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 16px 17px 24px; }
+        .editor-load-state { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; padding: 9px 11px; border: 1px solid #bfdbfe; border-radius: 9px; color: #1d4ed8; background: #eff6ff; font-size: 11px; font-weight: 800; }
+        .editor-load-state.error { border-color: #fecaca; color: #b91c1c; background: #fff1f2; }
+        .editor-load-state .spinner { flex: 0 0 auto; width: 18px; height: 18px; border-width: 2px; }
+        .drawer-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: 0 0 auto; padding: 11px 17px; border-top: 1px solid #e2e8f0; background: #f8fafc; }
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .form-field { min-width: 0; }
+        .form-field.full { grid-column: 1 / -1; }
+        .form-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; color: #334155; font-size: 11px; font-weight: 900; }
+        .required { color: #dc2626; }
+        .field-help { margin-top: 4px; color: #64748b; font-size: 10px; line-height: 1.4; }
+        .field-error { color: #dc2626; }
+        textarea.field { min-height: 76px; resize: vertical; }
+        .price-wrap { position: relative; }
+        .price-wrap .field { padding-left: 35px; text-align: right; font-variant-numeric: tabular-nums; }
+        .price-prefix { position: absolute; top: 50%; left: 11px; color: #64748b; transform: translateY(-50%); font-weight: 900; }
+        .image-section { margin-top: 18px; padding-top: 15px; border-top: 1px solid #e2e8f0; }
+        .section-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 9px; }
+        .section-title h3 { margin: 0; font-size: 13px; }
+        .image-drop {
+            display: grid; place-items: center; min-height: 98px; padding: 12px; border: 1.5px dashed #a5b4fc;
+            border-radius: 11px; color: #4f46e5; background: #f8faff; text-align: center;
+        }
+        .image-drop.dragover { border-color: var(--blue); background: #eef2ff; }
+        .image-drop p { margin: 4px 0 0; color: #64748b; font-size: 10px; }
+        .image-grid { display: grid; grid-template-columns: repeat(5, minmax(82px, 1fr)); gap: 8px; margin-top: 10px; }
+        .image-tile { position: relative; overflow: hidden; border: 1px solid #d8e0eb; border-radius: 10px; background: #f8fafc; }
+        .image-tile img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; background: #eef2f7; }
+        .image-position { position: absolute; top: 5px; left: 5px; min-width: 22px; padding: 2px 5px; border-radius: 999px; color: #fff; background: rgba(15, 23, 42, .78); font-size: 9px; font-weight: 900; text-align: center; }
+        .image-primary { position: absolute; top: 5px; right: 5px; padding: 2px 5px; border-radius: 999px; color: #065f46; background: rgba(209, 250, 229, .96); font-size: 8px; font-weight: 900; }
+        .image-controls { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2px; padding: 4px; }
+        .image-controls button { display: grid; place-items: center; min-height: 26px; border: 0; border-radius: 5px; color: #475569; background: transparent; font-size: 12px; font-weight: 900; }
+        .image-controls button:hover { color: #4338ca; background: #eef2ff; }
+        .image-controls button.remove:hover { color: #be123c; background: #fff1f2; }
+        .history-section { margin-top: 18px; padding-top: 15px; border-top: 1px solid #e2e8f0; }
+        .history-list { display: grid; gap: 6px; }
+        .history-item { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 9px; background: #f8fafc; }
+        .history-price { color: #047857; font-weight: 900; font-variant-numeric: tabular-nums; }
+        .history-meta { margin-top: 2px; color: #64748b; font-size: 9px; }
+        .history-date { color: #64748b; font-size: 10px; white-space: nowrap; }
+        .lightbox {
+            position: fixed; inset: 0; z-index: 90; display: grid; grid-template-rows: auto 1fr auto;
+            color: #fff; background: rgba(3, 7, 18, .94); backdrop-filter: blur(7px);
+        }
+        .lightbox-head { display: flex; align-items: center; justify-content: space-between; gap: 15px; min-height: 56px; padding: 9px 15px; background: rgba(15, 23, 42, .7); }
+        .lightbox-title { min-width: 0; }
+        .lightbox-title strong { display: block; overflow: hidden; max-width: 68vw; text-overflow: ellipsis; white-space: nowrap; }
+        .lightbox-title span { color: #cbd5e1; font-size: 11px; }
+        .lightbox-actions { display: flex; align-items: center; gap: 5px; }
+        .lightbox .btn-icon { border-color: rgba(255, 255, 255, .22); color: #fff; background: rgba(255, 255, 255, .08); }
+        .lightbox-stage { position: relative; display: grid; place-items: center; min-height: 0; overflow: auto; padding: 18px 72px; }
+        .lightbox-image-wrap { display: grid; place-items: center; width: 100%; height: 100%; min-height: 0; }
+        .lightbox-image { display: block; max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: center; transition: transform .16s ease; }
+        .lightbox-nav {
+            position: fixed; top: 50%; display: grid; place-items: center; width: 45px; height: 54px;
+            border: 1px solid rgba(255, 255, 255, .2); border-radius: 12px; color: #fff; background: rgba(15, 23, 42, .62);
+            transform: translateY(-50%); font-size: 24px;
+        }
+        .lightbox-prev { left: 14px; }
+        .lightbox-next { right: 14px; }
+        .lightbox-thumbs { display: flex; justify-content: center; gap: 7px; min-height: 72px; padding: 8px 15px; overflow-x: auto; background: rgba(15, 23, 42, .72); }
+        .lightbox-thumb { flex: 0 0 52px; width: 52px; height: 52px; padding: 0; overflow: hidden; border: 2px solid transparent; border-radius: 8px; background: #1e293b; }
+        .lightbox-thumb.active { border-color: #60a5fa; }
+        .lightbox-thumb img { width: 100%; height: 100%; object-fit: cover; }
+        .dialog-backdrop { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; padding: 18px; background: rgba(15, 23, 42, .52); backdrop-filter: blur(3px); }
+        .dialog-card { width: min(420px, 94vw); padding: 18px; border: 1px solid #dbe3f0; border-radius: 14px; background: #fff; box-shadow: 0 22px 55px rgba(15, 23, 42, .24); }
+        .dialog-card h2 { margin: 0; font-size: 16px; }
+        .dialog-card p { margin: 8px 0 16px; color: #64748b; line-height: 1.55; }
+        .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+        .history-dialog-card { display: flex; flex-direction: column; width: min(720px, 96vw); max-height: min(720px, 88vh); padding: 0; overflow: hidden; }
+        .history-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 15px 17px; border-bottom: 1px solid #e2e8f0; background: linear-gradient(180deg, #f8fbff, #fff); }
+        .history-dialog-head h2 { margin: 0; }
+        .history-dialog-head p { margin: 3px 0 0; color: #64748b; font-size: 11px; }
+        .history-dialog-body { flex: 1; min-height: 170px; overflow: auto; padding: 12px 17px 17px; }
+        .history-table { min-width: 590px; font-size: 12px; }
+        .history-table thead th { top: -12px; height: 36px; padding: 7px 8px; }
+        .history-table tbody td { height: 42px; padding: 7px 8px; }
+        .history-dialog-empty { display: grid; place-items: center; min-height: 150px; color: #64748b; text-align: center; }
+        .history-dialog-footer { display: flex; justify-content: flex-end; padding: 10px 17px; border-top: 1px solid #e2e8f0; background: #f8fafc; }
+        .toast-region { position: fixed; right: 14px; bottom: 14px; z-index: 140; display: grid; width: min(390px, calc(100vw - 28px)); gap: 7px; pointer-events: none; }
+        .toast { display: grid; grid-template-columns: auto 1fr auto; gap: 9px; align-items: start; padding: 11px 12px; border: 1px solid #dbe3f0; border-radius: 11px; color: #334155; background: #fff; box-shadow: 0 13px 30px rgba(15, 23, 42, .18); pointer-events: auto; animation: toast-in .18s ease-out; }
+        @keyframes toast-in { from { transform: translateY(8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .toast.success { border-color: #a7f3d0; }
+        .toast.error { border-color: #fecaca; }
+        .toast-icon { font-size: 15px; }
+        .toast-message { line-height: 1.45; }
+        .toast-close { padding: 0; border: 0; color: #94a3b8; background: transparent; font-weight: 900; }
+        @media (max-width: 900px) {
+            .summary-grid { grid-template-columns: repeat(2, minmax(130px, 1fr)); }
+            .toolbar { flex-wrap: wrap; }
+            .search-wrap { flex-basis: 100%; }
+            .select { flex: 1; }
+            .image-grid { grid-template-columns: repeat(3, minmax(82px, 1fr)); }
+        }
+        @media (max-width: 620px) {
+            .topbar { align-items: flex-start; padding: 8px 10px; }
+            .module-title p { display: none; }
+            .top-actions .btn-label { display: none; }
+            .workspace { padding: 8px; }
+            .summary-grid { display: flex; overflow-x: auto; }
+            .summary-card { min-width: 145px; }
+            .form-grid { grid-template-columns: 1fr; }
+            .form-field.full { grid-column: auto; }
+            .image-grid { grid-template-columns: repeat(2, minmax(82px, 1fr)); }
+            .lightbox-stage { padding: 12px 48px; }
+            .lightbox-nav { width: 36px; height: 46px; }
+            .lightbox-prev { left: 6px; }
+            .lightbox-next { right: 6px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-shell">
+        <header class="topbar">
+            <div class="module-title">
+                <div class="module-mark" aria-hidden="true">PL</div>
+                <div>
+                    <h1 data-i18n="title">คลังราคา Part</h1>
+                    <p data-i18n="subtitle">บันทึกสินค้า ผู้จำหน่าย รูปภาพ และประวัติราคาจัดซื้อ</p>
+                </div>
+            </div>
+            <div class="top-actions">
+                <div class="lang-switch" aria-label="Language">
+                    <button id="langTh" type="button" data-lang="th">TH</button>
+                    <button id="langEn" type="button" data-lang="en">EN</button>
+                </div>
+                <button id="backupBtn" type="button" class="btn btn-green" data-mutation-control>
+                    <span aria-hidden="true">⇩</span><span class="btn-label" data-i18n="backup">Backup</span>
+                </button>
+                <button id="restoreBackupBtn" type="button" class="btn" data-mutation-control>
+                    <span aria-hidden="true">⇧</span><span class="btn-label" data-i18n="restoreBackup">Restore</span>
+                </button>
+                <button id="addPartBtn" type="button" class="btn btn-primary" data-mutation-control>
+                    <span aria-hidden="true">＋</span><span class="btn-label" data-i18n="addPart">เพิ่ม Part</span>
+                </button>
+            </div>
+        </header>
+
+        <main class="workspace">
+            <div id="demoBanner" class="demo-banner hidden" role="status">
+                <span data-i18n="demoBanner">โหมดดูตัวอย่างแบบอ่านอย่างเดียว — เปิดผ่าน CNC Costify AI เพื่อบันทึกและ Backup ข้อมูลจริง</span>
+            </div>
+
+            <section class="summary-grid" aria-label="Summary">
+                <article class="summary-card"><div id="statActive" class="summary-value">—</div><div class="summary-label" data-i18n="activeParts">Part ที่ใช้งาน</div></article>
+                <article class="summary-card"><div id="statSuppliers" class="summary-value">—</div><div class="summary-label" data-i18n="suppliers">ผู้จำหน่าย</div></article>
+                <article class="summary-card"><div id="statImages" class="summary-value">—</div><div class="summary-label" data-i18n="imagesStored">รูปที่บันทึก</div></article>
+                <article class="summary-card"><div id="statUpdated" class="summary-value">—</div><div class="summary-label" data-i18n="lastUpdated">อัปเดตล่าสุด</div></article>
+            </section>
+
+            <section class="toolbar" aria-label="Filters">
+                <label class="search-wrap">
+                    <span class="sr-only" data-i18n="searchLabel">ค้นหา Part</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m21 21-4.3-4.3m2.3-5.2A7.5 7.5 0 1 1 4 11.5a7.5 7.5 0 0 1 15 0Z"/></svg>
+                    <input id="searchInput" class="field" type="search" autocomplete="off" data-i18n-placeholder="searchPlaceholder" placeholder="ค้นหา Part Code, ชื่อ, Supplier หรือ Supplier Part No.">
+                </label>
+                <label>
+                    <span class="sr-only" data-i18n="supplierFilter">กรองผู้จำหน่าย</span>
+                    <select id="supplierFilter" class="select"><option value="" data-i18n="allSuppliers">ผู้จำหน่ายทั้งหมด</option></select>
+                </label>
+                <label>
+                    <span class="sr-only" data-i18n="statusFilter">กรองสถานะ</span>
+                    <select id="statusFilter" class="select">
+                        <option value="active" data-i18n="statusActive">กำลังใช้งาน</option>
+                        <option value="archived" data-i18n="statusArchived">เก็บถาวร</option>
+                        <option value="all" data-i18n="statusAll">ทุกสถานะ</option>
+                    </select>
+                </label>
+                <button id="refreshBtn" type="button" class="btn btn-icon" data-i18n-title="refresh" title="รีเฟรช" aria-label="รีเฟรช">↻</button>
+            </section>
+
+            <section class="table-card" aria-labelledby="tableCaption">
+                <h2 id="tableCaption" class="sr-only" data-i18n="tableCaption">ตารางคลังราคา Part</h2>
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th class="col-thumb" scope="col" data-i18n="colImage">รูป</th>
+                                <th class="col-code" scope="col" data-i18n="colCode">Part Code</th>
+                                <th scope="col" data-i18n="colName">Part Name</th>
+                                <th scope="col" data-i18n="colSupplier">ผู้จำหน่าย</th>
+                                <th scope="col" data-i18n="colDetails">รายละเอียด</th>
+                                <th scope="col" style="text-align:right" data-i18n="colPrice">ราคาล่าสุด/ชิ้น (THB)</th>
+                                <th scope="col" data-i18n="colUpdated">อัปเดตล่าสุด</th>
+                                <th scope="col" data-i18n="colStatus">สถานะ</th>
+                                <th scope="col" data-i18n="colActions">จัดการ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="partsBody"></tbody>
+                    </table>
+                </div>
+                <div id="loadingState" class="loading-state hidden" role="status"><div><div class="spinner"></div><div style="margin-top:9px" data-i18n="loading">กำลังโหลดข้อมูล…</div></div></div>
+                <div id="emptyState" class="empty-state hidden">
+                    <div class="empty-card">
+                        <div class="empty-icon" aria-hidden="true">▦</div>
+                        <div id="emptyTitle" class="empty-title" data-i18n="emptyTitle">ยังไม่มี Part ในคลัง</div>
+                        <div id="emptyCopy" class="empty-copy" data-i18n="emptyCopy">เพิ่ม Part แรกเพื่อให้ Multi-Assembly นำราคาจัดซื้อไปเติมโดยอัตโนมัติ</div>
+                        <button id="emptyAddBtn" type="button" class="btn btn-primary" style="margin-top:12px" data-mutation-control data-i18n="addFirst">เพิ่ม Part แรก</button>
+                    </div>
+                </div>
+                <footer class="pagination">
+                    <div id="rangeLabel">0–0 / 0</div>
+                    <div class="page-controls">
+                        <label>
+                            <span class="sr-only" data-i18n="rowsPerPage">จำนวนแถวต่อหน้า</span>
+                            <select id="pageSizeSelect" class="page-button" aria-label="Rows per page">
+                                <option value="10">10</option><option value="25" selected>25</option><option value="50">50</option>
+                            </select>
+                        </label>
+                        <button id="prevPageBtn" type="button" class="page-button" data-i18n-title="previousPage" title="ก่อนหน้า" aria-label="ก่อนหน้า">‹</button>
+                        <span id="pageLabel" class="page-button active">1 / 1</span>
+                        <button id="nextPageBtn" type="button" class="page-button" data-i18n-title="nextPage" title="ถัดไป" aria-label="ถัดไป">›</button>
+                    </div>
+                </footer>
+            </section>
+        </main>
+    </div>
+
+    <div id="drawerBackdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+    <aside id="partDrawer" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" aria-describedby="drawerSubtitle">
+        <header class="drawer-header">
+            <div><h2 id="drawerTitle" data-i18n="newPartTitle">เพิ่ม Part ใหม่</h2><p id="drawerSubtitle" data-i18n="editorSubtitle">บันทึกราคาและรูปสินค้าได้สูงสุด 5 รูป</p></div>
+            <button id="closeDrawerBtn" type="button" class="btn btn-icon" data-i18n-title="close" title="ปิด" aria-label="ปิด">×</button>
+        </header>
+        <form id="partForm" class="drawer-body" novalidate>
+            <input id="partId" type="hidden">
+            <div id="editorLoadState" class="editor-load-state hidden" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span id="editorLoadMessage" data-i18n="loadingPartDetails">กำลังโหลดรายละเอียดและรูปทั้งหมด…</span></div>
+            <div class="form-grid">
+                <label class="form-field">
+                    <span class="form-label"><span><span data-i18n="partCode">Part Code</span> <span class="required">*</span></span></span>
+                    <input id="partCodeInput" class="field" type="text" maxlength="120" autocomplete="off" required data-i18n-placeholder="partCodePlaceholder" placeholder="เช่น PKWS2">
+                    <span id="partCodeError" class="field-help field-error hidden"></span>
+                </label>
+                <label class="form-field">
+                    <span class="form-label"><span data-i18n="partName">Part Name</span></span>
+                    <input id="partNameInput" class="field" type="text" maxlength="240" autocomplete="off" data-i18n-placeholder="partNamePlaceholder" placeholder="ชื่อหรือคำอธิบายสินค้า">
+                </label>
+                <label class="form-field">
+                    <span class="form-label"><span data-i18n="supplier">ผู้จำหน่าย</span></span>
+                    <input id="supplierInput" class="field" type="text" maxlength="200" autocomplete="organization" data-i18n-placeholder="supplierPlaceholder" placeholder="เช่น MISUMI">
+                </label>
+                <label class="form-field">
+                    <span class="form-label"><span data-i18n="supplierPartNo">รายละเอียด</span></span>
+                    <input id="supplierPartInput" class="field" type="text" maxlength="160" autocomplete="off" data-i18n-placeholder="supplierPartPlaceholder" placeholder="รหัสของผู้จำหน่าย">
+                </label>
+                <label class="form-field">
+                    <span class="form-label"><span><span data-i18n="purchasePrice">ราคาจัดซื้อ/ชิ้น</span> <span class="required">*</span></span><span>THB</span></span>
+                    <span class="price-wrap"><span class="price-prefix">฿</span><input id="priceInput" class="field" type="number" min="0.01" max="999999999.99" step="0.01" inputmode="decimal" required placeholder="0.00"></span>
+                    <span id="priceError" class="field-help field-error hidden"></span>
+                </label>
+                <label class="form-field">
+                    <span class="form-label"><span data-i18n="effectiveDate">วันที่ราคา</span></span>
+                    <input id="effectiveDateInput" class="field" type="date">
+                </label>
+                <label class="form-field full">
+                    <span class="form-label"><span data-i18n="notes">หมายเหตุ</span></span>
+                    <textarea id="notesInput" class="field" maxlength="1000" data-i18n-placeholder="notesPlaceholder" placeholder="ข้อมูลประกอบราคา เงื่อนไข หรือผู้ติดต่อ"></textarea>
+                </label>
+            </div>
+
+            <section class="image-section" aria-labelledby="imagesTitle">
+                <div class="section-title"><h3 id="imagesTitle"><span data-i18n="productImages">รูปสินค้า</span> <span class="required">*</span></h3><span id="imageCounter" class="badge badge-active">0 / 5</span></div>
+                <input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple class="sr-only">
+                <button id="imageDrop" type="button" class="image-drop" style="width:100%">
+                    <strong data-i18n="chooseImages">คลิกหรือลากรูปมาวาง</strong>
+                    <p data-i18n="imageRules">JPEG, PNG, WebP หรือ GIF · 1–5 รูป · ไม่เกิน 10 MB/รูป</p>
+                </button>
+                <div id="imageError" class="field-help field-error hidden"></div>
+                <div id="imageGrid" class="image-grid"></div>
+            </section>
+
+            <section id="historySection" class="history-section hidden" aria-labelledby="historyTitle">
+                <div class="section-title"><h3 id="historyTitle" data-i18n="priceHistory">ประวัติราคา</h3></div>
+                <div id="historyList" class="history-list"></div>
+            </section>
+        </form>
+        <footer class="drawer-footer">
+            <button id="cancelDrawerBtn" type="button" class="btn" data-i18n="cancel">ยกเลิก</button>
+            <button id="savePartBtn" type="button" class="btn btn-primary" data-i18n="savePart">บันทึก Part</button>
+        </footer>
+    </aside>
+
+    <section id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-labelledby="lightboxTitle">
+        <header class="lightbox-head">
+            <div class="lightbox-title"><strong id="lightboxTitle">—</strong><span id="lightboxCounter">0 / 0</span></div>
+            <div class="lightbox-actions">
+                <button id="zoomOutBtn" type="button" class="btn btn-icon" data-i18n-title="zoomOut" title="ย่อ" aria-label="ย่อ">−</button>
+                <button id="zoomResetBtn" type="button" class="btn" aria-label="Zoom">100%</button>
+                <button id="zoomInBtn" type="button" class="btn btn-icon" data-i18n-title="zoomIn" title="ขยาย" aria-label="ขยาย">＋</button>
+                <button id="closeLightboxBtn" type="button" class="btn btn-icon" data-i18n-title="close" title="ปิด" aria-label="ปิด">×</button>
+            </div>
+        </header>
+        <div class="lightbox-stage">
+            <button id="lightboxPrevBtn" type="button" class="lightbox-nav lightbox-prev" data-i18n-title="previousImage" title="รูปก่อนหน้า" aria-label="รูปก่อนหน้า">‹</button>
+            <div class="lightbox-image-wrap"><img id="lightboxImage" class="lightbox-image" alt=""></div>
+            <button id="lightboxNextBtn" type="button" class="lightbox-nav lightbox-next" data-i18n-title="nextImage" title="รูปถัดไป" aria-label="รูปถัดไป">›</button>
+        </div>
+        <div id="lightboxThumbs" class="lightbox-thumbs"></div>
+    </section>
+
+    <div id="confirmDialog" class="dialog-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+        <div class="dialog-card">
+            <h2 id="confirmTitle">—</h2><p id="confirmMessage">—</p>
+            <div class="dialog-actions"><button id="confirmCancelBtn" type="button" class="btn" data-i18n="cancel">ยกเลิก</button><button id="confirmOkBtn" type="button" class="btn btn-danger" data-i18n="confirm">ยืนยัน</button></div>
+        </div>
+    </div>
+
+    <div id="historyDialog" class="dialog-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="historyDialogTitle" aria-describedby="historyDialogSubtitle">
+        <div class="dialog-card history-dialog-card">
+            <header class="history-dialog-head">
+                <div><h2 id="historyDialogTitle" data-i18n="priceHistory">ประวัติราคา</h2><p id="historyDialogSubtitle">—</p></div>
+                <button id="historyDialogCloseIcon" type="button" class="btn btn-icon" data-i18n-title="close" title="ปิด" aria-label="ปิด">×</button>
+            </header>
+            <div class="history-dialog-body">
+                <div id="historyDialogLoading" class="history-dialog-empty hidden"><div><div class="spinner"></div><div style="margin-top:9px" data-i18n="loading">กำลังโหลดข้อมูล…</div></div></div>
+                <div id="historyDialogEmpty" class="history-dialog-empty hidden" data-i18n="noHistory">ยังไม่มีประวัติราคา</div>
+                <table id="historyDialogTable" class="history-table hidden">
+                    <thead><tr><th scope="col" data-i18n="historyDate">วันที่ราคา</th><th scope="col" style="text-align:right" data-i18n="historyPrice">ราคา/ชิ้น (THB)</th><th scope="col" data-i18n="colSupplier">ผู้จำหน่าย</th><th scope="col" data-i18n="colSupplierPart">Supplier Part No.</th><th scope="col" data-i18n="historySource">แหล่งที่มา</th></tr></thead>
+                    <tbody id="historyDialogBody"></tbody>
+                </table>
+            </div>
+            <footer class="history-dialog-footer"><button id="historyDialogCloseBtn" type="button" class="btn" data-i18n="close">ปิด</button></footer>
+        </div>
+    </div>
+
+    <div id="toastRegion" class="toast-region" role="region" aria-live="polite" aria-label="Notifications"></div>
+
+    <script>
+        (() => {
+            'use strict';
+
+            const I18N = {
+                th: {
+                    title:'คลังราคา Part', subtitle:'บันทึกสินค้า ผู้จำหน่าย รูปภาพ และประวัติราคาจัดซื้อ', backup:'Backup', restoreBackup:'Restore', addPart:'เพิ่ม Part',
+                    demoBanner:'โหมดดูตัวอย่างแบบอ่านอย่างเดียว — เปิดผ่าน CNC Costify AI เพื่อบันทึกและ Backup ข้อมูลจริง', activeParts:'Part ที่ใช้งาน', suppliers:'ผู้จำหน่าย', imagesStored:'รูปที่บันทึก', lastUpdated:'อัปเดตล่าสุด',
+                    searchLabel:'ค้นหา Part', searchPlaceholder:'ค้นหา Part Code, ชื่อ, Supplier หรือ Supplier Part No.', supplierFilter:'กรองผู้จำหน่าย', allSuppliers:'ผู้จำหน่ายทั้งหมด', statusFilter:'กรองสถานะ', statusActive:'กำลังใช้งาน', statusArchived:'เก็บถาวร', statusAll:'ทุกสถานะ', refresh:'รีเฟรช',
+                    tableCaption:'ตารางคลังราคา Part', colImage:'รูป', colCode:'Part Code', colName:'Part Name', colSupplier:'ผู้จำหน่าย', colDetails:'รายละเอียด', colSupplierPart:'Supplier Part No.', colPrice:'ราคาล่าสุด/ชิ้น (THB)', colUpdated:'อัปเดตล่าสุด', colStatus:'สถานะ', colActions:'จัดการ', loading:'กำลังโหลดข้อมูล…',
+                    emptyTitle:'ยังไม่มี Part ในคลัง', emptyCopy:'เพิ่ม Part แรกเพื่อให้ Multi-Assembly นำราคาจัดซื้อไปเติมโดยอัตโนมัติ', emptySearchTitle:'ไม่พบ Part ที่ตรงกัน', emptySearchCopy:'ลองเปลี่ยนคำค้นหา ผู้จำหน่าย หรือสถานะ', addFirst:'เพิ่ม Part แรก', rowsPerPage:'จำนวนแถวต่อหน้า', previousPage:'ก่อนหน้า', nextPage:'ถัดไป',
+                    newPartTitle:'เพิ่ม Part ใหม่', editPartTitle:'แก้ไข Part', editorSubtitle:'บันทึกราคาและรูปสินค้าได้สูงสุด 5 รูป', loadingPartDetails:'กำลังโหลดรายละเอียดและรูปทั้งหมด…', partDetailsLoadFailed:'โหลดรายละเอียด Part ไม่สำเร็จ — ยังไม่สามารถบันทึกได้', partDetailsIncomplete:'ข้อมูลรูป Part โหลดมาไม่ครบ กรุณาลองเปิดใหม่', close:'ปิด', partCode:'Part Code', partCodePlaceholder:'เช่น PKWS2', partName:'Part Name', partNamePlaceholder:'ชื่อหรือคำอธิบายสินค้า', supplier:'ผู้จำหน่าย', supplierPlaceholder:'เช่น MISUMI', supplierPartNo:'รายละเอียด', supplierPartPlaceholder:'รหัสของผู้จำหน่าย', purchasePrice:'ราคาจัดซื้อ/ชิ้น', effectiveDate:'วันที่ราคา', notes:'หมายเหตุ', notesPlaceholder:'ข้อมูลประกอบราคา เงื่อนไข หรือผู้ติดต่อ',
+                    productImages:'รูปสินค้า', chooseImages:'คลิกหรือลากรูปมาวาง', imageRules:'JPEG, PNG, WebP หรือ GIF · 1–5 รูป · ไม่เกิน 10 MB/รูป', primary:'รูปหลัก', moveLeft:'เลื่อนซ้าย', moveRight:'เลื่อนขวา', removeImage:'ลบรูป', priceHistory:'ประวัติราคา', noHistory:'ยังไม่มีประวัติราคา', cancel:'ยกเลิก', savePart:'บันทึก Part', saving:'กำลังบันทึก…',
+                    zoomOut:'ย่อ', zoomIn:'ขยาย', previousImage:'รูปก่อนหน้า', nextImage:'รูปถัดไป', confirm:'ยืนยัน', edit:'แก้ไข', historyAction:'ประวัติ', archive:'เก็บถาวร', restore:'นำกลับ', active:'ใช้งาน', archived:'เก็บถาวร', noImage:'ไม่มีรูป', images:'รูป',
+                    historyDate:'วันที่ราคา', historyPrice:'ราคา/ชิ้น (THB)', historySource:'แหล่งที่มา',
+                    codeRequired:'กรุณากรอก Part Code', priceInvalid:'กรุณากรอกราคามากกว่า 0 และไม่เกิน 2 ตำแหน่งทศนิยม', imageRequired:'กรุณาใส่รูปสินค้าอย่างน้อย 1 รูป', maxImages:'ใส่รูปได้สูงสุด 5 รูป', invalidImage:'รองรับเฉพาะ JPEG, PNG, WebP หรือ GIF', imageTooLarge:'รูปต้องมีขนาดไม่เกิน 10 MB',
+                    saveSuccess:'บันทึก Part เรียบร้อยแล้ว', archiveTitle:'เก็บ Part นี้ถาวร?', archiveMessage:'รายการจะไม่ถูกนำไปเติมราคาจัดซื้อ แต่ประวัติราคาจะยังคงอยู่', archiveSuccess:'เก็บ Part ถาวรแล้ว', restoreTitle:'นำ Part กลับมาใช้งาน?', restoreMessage:'รายการนี้จะกลับมาพร้อมสำหรับการจับคู่และเติมราคาอัตโนมัติ', restoreSuccess:'นำ Part กลับมาใช้งานแล้ว',
+                    backupSuccess:'สร้าง Backup เรียบร้อยแล้ว', restoreBackupTitle:'Restore ข้อมูลจาก Backup?', restoreBackupMessage:'ระบบจะตรวจสอบไฟล์และสำรองข้อมูลปัจจุบันก่อน Restore', restoreBackupSuccess:'Restore ข้อมูลเรียบร้อยแล้ว', operationCancelled:'ยกเลิกการทำงานแล้ว', apiUnavailable:'ฟังก์ชันนี้ใช้ได้เมื่อเปิดผ่าน CNC Costify AI', loadFailed:'โหลดคลังราคา Part ไม่สำเร็จ', operationFailed:'ดำเนินการไม่สำเร็จ', retry:'ลองใหม่',
+                    partsRange:'แสดง {from}–{to} จาก {total} รายการ', pageCount:'{page} / {pages}', unknown:'—', today:'วันนี้', galleryAlt:'รูปสินค้า {code} ลำดับที่ {index}', unsavedTitle:'ยกเลิกการแก้ไข?', unsavedMessage:'ข้อมูลที่แก้ไขในหน้านี้จะไม่ถูกบันทึก', leave:'ออกโดยไม่บันทึก'
+                },
+                en: {
+                    title:'Part Price Library', subtitle:'Store products, suppliers, images and purchase price history', backup:'Backup', restoreBackup:'Restore', addPart:'Add Part',
+                    demoBanner:'Read-only preview — open inside CNC Costify AI to save and back up real data', activeParts:'Active parts', suppliers:'Suppliers', imagesStored:'Stored images', lastUpdated:'Last updated',
+                    searchLabel:'Search parts', searchPlaceholder:'Search Part Code, name, supplier or Supplier Part No.', supplierFilter:'Filter supplier', allSuppliers:'All suppliers', statusFilter:'Filter status', statusActive:'Active', statusArchived:'Archived', statusAll:'All statuses', refresh:'Refresh',
+                    tableCaption:'Part price library table', colImage:'Image', colCode:'Part Code', colName:'Part Name', colSupplier:'Supplier', colDetails:'Details', colSupplierPart:'Supplier Part No.', colPrice:'Latest price/Ea. (THB)', colUpdated:'Last updated', colStatus:'Status', colActions:'Actions', loading:'Loading…',
+                    emptyTitle:'No parts in the library', emptyCopy:'Add the first part so Multi-Assembly can automatically fill its purchase price', emptySearchTitle:'No matching parts', emptySearchCopy:'Try another search, supplier or status', addFirst:'Add first part', rowsPerPage:'Rows per page', previousPage:'Previous', nextPage:'Next',
+                    newPartTitle:'Add new part', editPartTitle:'Edit part', editorSubtitle:'Store purchase price and up to five product images', loadingPartDetails:'Loading all part details and images…', partDetailsLoadFailed:'Part details could not be loaded — saving remains disabled', partDetailsIncomplete:'The complete part image set was not loaded. Reopen the part and try again.', close:'Close', partCode:'Part Code', partCodePlaceholder:'e.g. PKWS2', partName:'Part Name', partNamePlaceholder:'Product name or description', supplier:'Supplier', supplierPlaceholder:'e.g. MISUMI', supplierPartNo:'Details', supplierPartPlaceholder:'Supplier product code', purchasePrice:'Purchase price/Ea.', effectiveDate:'Price date', notes:'Notes', notesPlaceholder:'Price details, conditions or contact',
+                    productImages:'Product images', chooseImages:'Click or drop images here', imageRules:'JPEG, PNG, WebP or GIF · 1–5 images · max 10 MB/image', primary:'Primary', moveLeft:'Move left', moveRight:'Move right', removeImage:'Remove image', priceHistory:'Price history', noHistory:'No price history yet', cancel:'Cancel', savePart:'Save part', saving:'Saving…',
+                    zoomOut:'Zoom out', zoomIn:'Zoom in', previousImage:'Previous image', nextImage:'Next image', confirm:'Confirm', edit:'Edit', historyAction:'History', archive:'Archive', restore:'Restore', active:'Active', archived:'Archived', noImage:'No image', images:'images',
+                    historyDate:'Price date', historyPrice:'Price/Ea. (THB)', historySource:'Source',
+                    codeRequired:'Part Code is required', priceInvalid:'Enter a price greater than 0 with no more than two decimal places', imageRequired:'Add at least one product image', maxImages:'You can add up to five images', invalidImage:'Only JPEG, PNG, WebP or GIF images are supported', imageTooLarge:'Each image must be 10 MB or smaller',
+                    saveSuccess:'Part saved', archiveTitle:'Archive this part?', archiveMessage:'It will no longer auto-fill purchase prices, but its price history will remain available.', archiveSuccess:'Part archived', restoreTitle:'Restore this part?', restoreMessage:'It will become available for exact matching and automatic price fill.', restoreSuccess:'Part restored',
+                    backupSuccess:'Backup created', restoreBackupTitle:'Restore library backup?', restoreBackupMessage:'The backup will be validated and current data will be backed up before restore.', restoreBackupSuccess:'Backup restored', operationCancelled:'Operation cancelled', apiUnavailable:'This function is available inside CNC Costify AI', loadFailed:'Unable to load the Part Price Library', operationFailed:'Operation failed', retry:'Retry',
+                    partsRange:'Showing {from}–{to} of {total}', pageCount:'{page} / {pages}', unknown:'—', today:'Today', galleryAlt:'Product image {index} for {code}', unsavedTitle:'Discard changes?', unsavedMessage:'Changes on this screen have not been saved.', leave:'Discard changes'
+                }
+            };
+
+            const $ = (id) => document.getElementById(id);
+            const state = {
+                lang: getInitialLanguage(), query: '', supplier: '', status: 'active', page: 1, pageSize: 25,
+                total: 0, parts: [], stats: {}, suppliers: [], loading: false, requestId: 0,
+                editorOpen: false, editorDirty: false, editorPart: null, editorImages: [], removedImageIds: [],
+                editorLoading: false, editorLoadError: false, editorDetailLoaded: false, editorLoadId: 0, editorSaving: false, editorPendingImages: 0,
+                lightboxOpen: false, lightboxPart: null, lightboxImages: [], lightboxIndex: 0, lightboxZoom: 1,
+                historyOpen: false, historyPart: null,
+                confirmResolve: null, previousFocus: null, objectUrls: new Set()
+            };
+
+            function getInitialLanguage() {
+                try { return localStorage.getItem('language') === 'en' ? 'en' : 'th'; } catch (_) { return 'th'; }
+            }
+
+            function resolveBridge() {
+                let candidate = null;
+                try { candidate = window.partLibraryAPI || null; } catch (_) { candidate = null; }
+                if (!candidate) {
+                    try {
+                        if (window.parent && window.parent !== window && window.parent.location.origin === window.location.origin) candidate = window.parent.partLibraryAPI || null;
+                    } catch (_) { candidate = null; }
+                }
+                const names = ['listParts','getPart','savePart','archivePart','restorePart','backup','restoreBackup','getImage','matchRows','getStats','getPriceHistory'];
+                const valid = candidate && names.every((name) => typeof candidate[name] === 'function');
+                if (valid) return { api: candidate, demo: false };
+                const unavailable = async () => { throw new Error('PART_LIBRARY_API_UNAVAILABLE'); };
+                return {
+                    demo: true,
+                    api: {
+                        listParts: async () => ({ parts: [], total: 0, page: 1, pageSize: state.pageSize }),
+                        getStats: async () => ({ activeParts: 0, supplierCount: 0, imageCount: 0, lastUpdatedAt: null, suppliers: [] }),
+                        getPart: unavailable, savePart: unavailable, archivePart: unavailable, restorePart: unavailable,
+                        backup: unavailable, restoreBackup: unavailable, getImage: unavailable, matchRows: unavailable, getPriceHistory: unavailable
+                    }
+                };
+            }
+
+            const bridge = resolveBridge();
+            const api = bridge.api;
+
+            function t(key, vars = {}) {
+                let value = (I18N[state.lang] && I18N[state.lang][key]) || I18N.th[key] || key;
+                Object.entries(vars).forEach(([name, replacement]) => { value = value.replaceAll(`{${name}}`, String(replacement)); });
+                return value;
+            }
+
+            function unwrap(value) {
+                if (value && typeof value === 'object' && value.ok === false) {
+                    const detail = value.error;
+                    const error = new Error(
+                        (detail && typeof detail === 'object' && detail.message)
+                        || (typeof detail === 'string' ? detail : '')
+                        || value.message
+                        || 'PART_LIBRARY_OPERATION_FAILED'
+                    );
+                    error.code = (detail && typeof detail === 'object' && detail.code) || value.code || 'PART_LIBRARY_OPERATION_FAILED';
+                    error.details = (detail && typeof detail === 'object' && detail.details) || value.details;
+                    throw error;
+                }
+                if (value && typeof value === 'object' && value.ok === true && Object.prototype.hasOwnProperty.call(value, 'data')) return value.data;
+                if (value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, 'result')) return value.result;
+                return value;
+            }
+
+            function pick(obj, keys, fallback = undefined) {
+                for (const key of keys) if (obj && obj[key] !== undefined && obj[key] !== null) return obj[key];
+                return fallback;
+            }
+
+            function toNumber(value, fallback = 0) {
+                const n = Number(value); return Number.isFinite(n) ? n : fallback;
+            }
+
+            function normalizeImage(raw, index = 0) {
+                if (!raw) return null;
+                if (typeof raw === 'string') return { id: raw, sortOrder: index, source: '' };
+                return {
+                    id: String(pick(raw, ['id','imageId','image_id'], `image-${index}`)),
+                    sortOrder: toNumber(pick(raw, ['sortOrder','sort_order'], index), index),
+                    name: String(pick(raw, ['name','originalName','original_name'], '')),
+                    mimeType: String(pick(raw, ['mimeType','mime_type'], 'image/jpeg')),
+                    source: String(pick(raw, ['dataUrl','data_url','thumbnailDataUrl','thumbnail_data_url','thumbnailUrl','thumbnail_url','url'], '')),
+                    thumbnailSource: String(pick(raw, ['thumbnailDataUrl','thumbnail_data_url','thumbnailUrl','thumbnail_url','dataUrl','data_url','url'], '')),
+                    isNew: false
+                };
+            }
+
+            function normalizePrice(raw) {
+                const minor = pick(raw, ['currentPriceMinor','current_price_minor','priceMinor','price_minor','priceSatang','price_satang']);
+                if (minor !== undefined) return toNumber(minor) / 100;
+                return toNumber(pick(raw, ['currentPrice','current_price','purchasePrice','purchase_price','price'], 0));
+            }
+
+            function normalizePart(raw) {
+                const imagesRaw = pick(raw, ['images','partImages','part_images'], []);
+                const images = Array.isArray(imagesRaw) ? imagesRaw.map(normalizeImage).filter(Boolean).sort((a,b) => a.sortOrder-b.sortOrder) : [];
+                const imageCount = Math.max(images.length, toNumber(pick(raw, ['imageCount','image_count'], 0)));
+                const thumbId = pick(raw, ['thumbnailImageId','thumbnail_image_id','primaryImageId','primary_image_id']);
+                if (!images.length && thumbId) images.push(normalizeImage({
+                    id: thumbId,
+                    thumbnailDataUrl: pick(raw, ['thumbnailDataUrl','thumbnail_data_url','thumbnailUrl','thumbnail_url'], '')
+                }, 0));
+                const archivedValue = pick(raw, ['archived','isArchived','is_archived'], false);
+                const status = String(pick(raw, ['status'], archivedValue ? 'archived' : 'active')).toLowerCase();
+                return {
+                    id: String(pick(raw, ['id','partId','part_id'], '')),
+                    partCode: String(pick(raw, ['partCode','part_code','code'], '')).trim(),
+                    partName: String(pick(raw, ['partName','part_name','name'], '')).trim(),
+                    supplier: String(pick(raw, ['supplier','supplierName','supplier_name'], '')).trim(),
+                    supplierPartNo: String(pick(raw, ['supplierPartNo','supplier_part_no'], '')).trim(),
+                    price: normalizePrice(raw), currency: String(pick(raw, ['currency'], 'THB')),
+                    notes: String(pick(raw, ['notes','note'], '')),
+                    updatedAt: pick(raw, ['updatedAt','updated_at','priceUpdatedAt','price_updated_at'], null),
+                    effectiveAt: pick(raw, ['effectiveAt','effective_at','effectiveDate','effective_date'], null),
+                    archived: status === 'archived' || archivedValue === true || archivedValue === 1,
+                    images, imageCount,
+                    history: Array.isArray(pick(raw, ['priceHistory','price_history','history'], [])) ? pick(raw, ['priceHistory','price_history','history'], []) : []
+                };
+            }
+
+            function normalizeListResponse(raw) {
+                const value = unwrap(raw) || {};
+                if (Array.isArray(value)) return { parts: value.map(normalizePart), total: value.length, page: state.page, pageSize: state.pageSize };
+                const source = Array.isArray(value.parts) ? value.parts : (Array.isArray(value.items) ? value.items : (Array.isArray(value.rows) ? value.rows : []));
+                return {
+                    parts: source.map(normalizePart),
+                    total: toNumber(pick(value, ['total','totalCount','total_count'], source.length), source.length),
+                    page: Math.max(1, toNumber(pick(value, ['page'], state.page), state.page)),
+                    pageSize: Math.max(1, toNumber(pick(value, ['pageSize','page_size','limit'], state.pageSize), state.pageSize))
+                };
+            }
+
+            function normalizePartResponse(raw, fallback = {}) {
+                const value = unwrap(raw) || fallback || {};
+                return normalizePart(value.part || value.item || value);
+            }
+
+            function normalizeStatsResponse(raw) {
+                const value = unwrap(raw) || {};
+                return value.stats || value;
+            }
+
+            function formatMoney(value) {
+                return new Intl.NumberFormat(state.lang === 'th' ? 'th-TH' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(toNumber(value));
+            }
+
+            function formatDate(value, includeTime = false) {
+                if (!value) return t('unknown');
+                const date = new Date(value); if (Number.isNaN(date.getTime())) return t('unknown');
+                const options = includeTime ? { year:'numeric', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' } : { year:'numeric', month:'short', day:'numeric' };
+                return new Intl.DateTimeFormat(state.lang === 'th' ? 'th-TH' : 'en-US', options).format(date);
+            }
+
+            function formatShortUpdated(value) {
+                if (!value) return t('unknown');
+                const date = new Date(value); if (Number.isNaN(date.getTime())) return t('unknown');
+                const today = new Date();
+                if (date.toDateString() === today.toDateString()) return t('today');
+                return new Intl.DateTimeFormat(state.lang === 'th' ? 'th-TH' : 'en-US', { day:'2-digit', month:'short' }).format(date);
+            }
+
+            function formatHistoryDate(value) {
+                if (/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return formatDate(`${value}T12:00:00`, false);
+                return formatDate(value, true);
+            }
+
+            function isCancelled(result) {
+                const value = unwrap(result);
+                return value === null || value === undefined || value === false || (value && (value.cancelled === true || value.canceled === true));
+            }
+
+            function safeMessage(error) {
+                const code = error && (error.code || error.message);
+                if (code === 'PART_LIBRARY_API_UNAVAILABLE') return t('apiUnavailable');
+                return (error && (error.userMessage || error.message)) || t('operationFailed');
+            }
+
+            function notifyPartLibraryChanged(action, partId = null) {
+                const detail = { type: 'part-library-changed', action, partId, changedAt: new Date().toISOString() };
+                try { window.dispatchEvent(new CustomEvent('part-library-changed', { detail })); } catch (_) {}
+                try { localStorage.setItem('cncPartLibrary:changedAt', detail.changedAt); } catch (_) {}
+                try {
+                    if (window.parent && window.parent !== window) window.parent.postMessage(detail, '*');
+                } catch (_) {}
+            }
+
+            function applyTranslations() {
+                document.documentElement.lang = state.lang;
+                document.querySelectorAll('[data-i18n]').forEach((node) => { node.textContent = t(node.dataset.i18n); });
+                document.querySelectorAll('[data-i18n-placeholder]').forEach((node) => { node.placeholder = t(node.dataset.i18nPlaceholder); });
+                document.querySelectorAll('[data-i18n-title]').forEach((node) => { const value = t(node.dataset.i18nTitle); node.title = value; node.setAttribute('aria-label', value); });
+                document.querySelectorAll('[data-lang]').forEach((node) => node.classList.toggle('active', node.dataset.lang === state.lang));
+                renderStats(); renderPagination(); renderEmptyState();
+                if (!state.loading) renderParts();
+                if (state.editorOpen) { renderEditorImages(); renderHistory(); updateEditorControlState(); }
+                if (state.lightboxOpen) renderLightbox();
+            }
+
+            function setLanguage(lang, persist = true) {
+                const next = lang === 'en' ? 'en' : 'th';
+                if (state.lang === next && document.documentElement.lang === next) return;
+                state.lang = next;
+                if (persist) { try { localStorage.setItem('language', next); } catch (_) {} }
+                applyTranslations();
+            }
+
+            function setBusy(isBusy) {
+                state.loading = isBusy;
+                $('loadingState').classList.toggle('hidden', !isBusy);
+                $('refreshBtn').disabled = isBusy;
+            }
+
+            async function loadAll({ resetPage = false } = {}) {
+                if (resetPage) state.page = 1;
+                const requestId = ++state.requestId;
+                setBusy(true);
+                try {
+                    const params = {
+                        q: state.query, query: state.query, supplier: state.supplier, status: state.status,
+                        includeArchived: state.status !== 'active', archivedOnly: state.status === 'archived',
+                        page: state.page, pageSize: state.pageSize
+                    };
+                    const [listRaw, statsRaw] = await Promise.all([api.listParts(params), api.getStats({ status: state.status })]);
+                    if (requestId !== state.requestId) return;
+                    const list = normalizeListResponse(listRaw);
+                    const stats = normalizeStatsResponse(statsRaw);
+                    state.parts = list.parts; state.total = list.total; state.page = list.page; state.pageSize = list.pageSize;
+                    state.stats = {
+                        activeParts: toNumber(pick(stats, ['activeParts','active_parts','partCount','part_count','active'], state.status === 'active' ? list.total : 0)),
+                        supplierCount: toNumber(pick(stats, ['supplierCount','supplier_count'], 0)),
+                        imageCount: toNumber(pick(stats, ['imageCount','image_count','images'], 0)),
+                        lastUpdatedAt: pick(stats, ['lastUpdatedAt','last_updated_at','updatedAt','updated_at'], null)
+                    };
+                    const supplierValues = pick(stats, ['suppliers','supplierNames','supplier_names'], []);
+                    state.suppliers = Array.isArray(supplierValues) ? supplierValues.map((item) => typeof item === 'string' ? item : String(pick(item, ['name','supplier'], ''))).filter(Boolean) : [];
+                    if (!state.suppliers.length) state.suppliers = [...new Set(state.parts.map((part) => part.supplier).filter(Boolean))].sort((a,b) => a.localeCompare(b));
+                    renderAll();
+                } catch (error) {
+                    if (requestId !== state.requestId) return;
+                    state.parts = []; state.total = 0; renderAll();
+                    showToast(`${t('loadFailed')}: ${safeMessage(error)}`, 'error', 6500);
+                } finally {
+                    if (requestId === state.requestId) {
+                        setBusy(false);
+                        renderEmptyState();
+                    }
+                }
+            }
+
+            function renderAll() { renderStats(); renderSupplierFilter(); renderParts(); renderPagination(); renderEmptyState(); }
+
+            function renderStats() {
+                $('statActive').textContent = Number.isFinite(state.stats.activeParts) ? state.stats.activeParts.toLocaleString() : '—';
+                $('statSuppliers').textContent = Number.isFinite(state.stats.supplierCount) ? state.stats.supplierCount.toLocaleString() : '—';
+                $('statImages').textContent = Number.isFinite(state.stats.imageCount) ? state.stats.imageCount.toLocaleString() : '—';
+                $('statUpdated').textContent = state.stats.lastUpdatedAt ? formatShortUpdated(state.stats.lastUpdatedAt) : '—';
+            }
+
+            function renderSupplierFilter() {
+                const select = $('supplierFilter');
+                const current = state.supplier;
+                select.replaceChildren();
+                const all = new Option(t('allSuppliers'), ''); select.append(all);
+                state.suppliers.forEach((supplier) => select.append(new Option(supplier, supplier)));
+                select.value = current;
+            }
+
+            function createTextCell(className, text) {
+                const cell = document.createElement('td'); if (className) cell.className = className; cell.textContent = text || t('unknown'); return cell;
+            }
+
+            async function fetchImageSource(image, size, partId) {
+                let result;
+                try {
+                    result = unwrap(await api.getImage({ imageId: image.id, partId, size }));
+                    const source = imageResultToSource(result);
+                    if (!source) throw new Error('IMAGE_SOURCE_EMPTY');
+                    return source;
+                } catch (_) {
+                    result = unwrap(await api.getImage(image.id, size));
+                    return imageResultToSource(result);
+                }
+            }
+
+            async function hydrateImage(img, image, size, partId, alt) {
+                if (!img || !image) return;
+                img.alt = alt;
+                let fallbackUsed = false;
+                const clearBrokenSource = () => {
+                    if (img) img.removeAttribute('src');
+                };
+                const applySource = (source) => {
+                    if (!source) return false;
+                    img.src = source;
+                    return true;
+                };
+                img.onerror = async () => {
+                    if (fallbackUsed || bridge.demo) { clearBrokenSource(); return; }
+                    fallbackUsed = true;
+                    try {
+                        if (!applySource(await fetchImageSource(image, size, partId))) clearBrokenSource();
+                    } catch (_) { clearBrokenSource(); }
+                };
+                try {
+                    const inlineSource = size === 'thumbnail' ? image.thumbnailSource || image.source : image.source;
+                    // The table row is still detached while renderParts builds it. Images may safely
+                    // receive their source before insertion; checking isConnected here hid valid thumbnails.
+                    if (applySource(inlineSource)) return;
+                    if (!bridge.demo) {
+                        fallbackUsed = true;
+                        if (!applySource(await fetchImageSource(image, size, partId))) clearBrokenSource();
+                    }
+                } catch (_) { clearBrokenSource(); }
+            }
+
+            function imageResultToSource(value) {
+                if (!value) return '';
+                if (typeof value === 'string') return value;
+                if (value.image) return imageResultToSource(value.image);
+                const direct = pick(value, ['dataUrl','data_url','url','src'], ''); if (direct) return String(direct);
+                let bytes = pick(value, ['bytes','data','buffer'], null);
+                if (bytes && bytes.type === 'Buffer' && Array.isArray(bytes.data)) bytes = bytes.data;
+                if (bytes instanceof ArrayBuffer) bytes = new Uint8Array(bytes);
+                if (ArrayBuffer.isView(bytes)) bytes = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+                if (Array.isArray(bytes)) bytes = new Uint8Array(bytes);
+                if (bytes instanceof Uint8Array) {
+                    const url = URL.createObjectURL(new Blob([bytes], { type: pick(value, ['mimeType','mime_type'], 'image/jpeg') }));
+                    state.objectUrls.add(url);
+                    while (state.objectUrls.size > 200) {
+                        const oldest = state.objectUrls.values().next().value;
+                        state.objectUrls.delete(oldest);
+                        try { URL.revokeObjectURL(oldest); } catch (_) {}
+                    }
+                    return url;
+                }
+                return '';
+            }
+
+            function renderParts() {
+                const body = $('partsBody'); body.replaceChildren();
+                state.parts.forEach((part) => {
+                    const row = document.createElement('tr');
+                    row.dataset.partId = part.id; row.classList.toggle('is-archived', part.archived);
+
+                    const thumbCell = document.createElement('td'); thumbCell.className = 'col-thumb';
+                    const thumb = document.createElement('button'); thumb.type = 'button'; thumb.className = 'thumb-button';
+                    const firstImage = part.images[0];
+                    if (firstImage) {
+                        const img = document.createElement('img'); img.alt = t('galleryAlt', { code: part.partCode, index: 1 }); thumb.append(img);
+                        hydrateImage(img, firstImage, 'thumbnail', part.id, img.alt);
+                    } else { thumb.textContent = '▧'; thumb.setAttribute('aria-label', t('noImage')); thumb.disabled = true; }
+                    if (part.imageCount > 1) { const count = document.createElement('span'); count.className = 'thumb-count'; count.textContent = `+${part.imageCount - 1}`; thumb.append(count); }
+                    if (firstImage) { thumb.setAttribute('aria-label', `${part.partCode} · ${part.imageCount} ${t('images')}`); thumb.addEventListener('click', () => openLightbox(part)); }
+                    thumbCell.append(thumb); row.append(thumbCell);
+
+                    const codeCell = document.createElement('td'); codeCell.className = 'col-code'; const code = document.createElement('div'); code.className = 'part-code'; code.title = part.partCode; code.textContent = part.partCode || t('unknown'); codeCell.append(code); row.append(codeCell);
+                    row.append(createTextCell('part-name', part.partName));
+                    row.append(createTextCell('supplier', part.supplier));
+                    row.append(createTextCell('supplier-part', part.supplierPartNo));
+                    const priceCell = createTextCell('price', `฿${formatMoney(part.price)}`); row.append(priceCell);
+                    const updatedCell = createTextCell('updated', formatDate(part.updatedAt, true)); row.append(updatedCell);
+                    const statusCell = document.createElement('td'); const badge = document.createElement('span'); badge.className = `badge ${part.archived ? 'badge-archived' : 'badge-active'}`; badge.textContent = t(part.archived ? 'archived' : 'active'); statusCell.append(badge); row.append(statusCell);
+                    const actionCell = document.createElement('td'); const actions = document.createElement('div'); actions.className = 'row-actions';
+                    const history = document.createElement('button'); history.type = 'button'; history.className = 'row-action'; history.textContent = t('historyAction'); history.addEventListener('click', () => openPriceHistory(part)); actions.append(history);
+                    const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'row-action'; edit.textContent = t('edit'); edit.disabled = bridge.demo; edit.addEventListener('click', () => openEditor(part)); actions.append(edit);
+                    const statusAction = document.createElement('button'); statusAction.type = 'button'; statusAction.className = `row-action ${part.archived ? '' : 'danger'}`; statusAction.textContent = t(part.archived ? 'restore' : 'archive'); statusAction.disabled = bridge.demo; statusAction.addEventListener('click', () => part.archived ? restorePart(part) : archivePart(part)); actions.append(statusAction);
+                    actionCell.append(actions); row.append(actionCell);
+                    body.append(row);
+                });
+            }
+
+            function renderEmptyState() {
+                const empty = !state.loading && state.parts.length === 0;
+                $('emptyState').classList.toggle('hidden', !empty);
+                const filtered = Boolean(state.query || state.supplier || state.status !== 'active');
+                $('emptyTitle').textContent = t(filtered ? 'emptySearchTitle' : 'emptyTitle');
+                $('emptyCopy').textContent = t(filtered ? 'emptySearchCopy' : 'emptyCopy');
+                $('emptyAddBtn').classList.toggle('hidden', filtered);
+            }
+
+            function renderPagination() {
+                const pages = Math.max(1, Math.ceil(state.total / state.pageSize));
+                if (state.page > pages) state.page = pages;
+                const from = state.total ? ((state.page - 1) * state.pageSize) + 1 : 0;
+                const to = Math.min(state.total, state.page * state.pageSize);
+                $('rangeLabel').textContent = t('partsRange', { from, to, total: state.total });
+                $('pageLabel').textContent = t('pageCount', { page: state.page, pages });
+                $('prevPageBtn').disabled = state.page <= 1 || state.loading;
+                $('nextPageBtn').disabled = state.page >= pages || state.loading;
+                $('pageSizeSelect').value = String(state.pageSize);
+            }
+
+            function openEditor(listPart = null) {
+                if (bridge.demo) { showToast(t('apiUnavailable'), 'error'); return; }
+                state.previousFocus = document.activeElement;
+                const loadId = ++state.editorLoadId;
+                const existingPart = Boolean(listPart && listPart.id);
+                state.editorOpen = true; state.editorDirty = false; state.removedImageIds = [];
+                state.editorLoading = existingPart; state.editorLoadError = false; state.editorDetailLoaded = !existingPart; state.editorSaving = false; state.editorPendingImages = 0;
+                const today = new Date(); const localDate = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+                const initial = listPart ? normalizePart(listPart) : { id:'', partCode:'', partName:'', supplier:'', supplierPartNo:'', price:'', notes:'', effectiveAt:localDate, images:[], history:[] };
+                state.editorPart = initial; state.editorImages = initial.images.map((img) => ({ ...img }));
+                populateEditor(initial); showEditor(); updateEditorControlState();
+                if (existingPart) loadEditorDetails(listPart.id, loadId);
+            }
+
+            function mergeEditorImagesWithDetail(currentImages = [], detailImages = [], removedImageIds = []) {
+                const removed = new Set((removedImageIds || []).map(String));
+                const detailById = new Map((detailImages || []).filter(Boolean).map((image) => [String(image.id || ''), image]));
+                const seen = new Set();
+                const merged = [];
+                (currentImages || []).filter(Boolean).forEach((image) => {
+                    const id = image.isNew ? '' : String(image.id || '');
+                    if (id && removed.has(id)) return;
+                    if (id) seen.add(id);
+                    merged.push(id && detailById.has(id) ? { ...detailById.get(id), ...image } : { ...image });
+                });
+                (detailImages || []).filter(Boolean).forEach((image) => {
+                    const id = String(image.id || '');
+                    if (!id || removed.has(id) || seen.has(id)) return;
+                    seen.add(id); merged.push({ ...image });
+                });
+                return merged.slice(0, 5);
+            }
+
+            function updateEditorControlState() {
+                const form = $('partForm'); if (!form) return;
+                const locked = state.editorLoading || state.editorSaving;
+                const existingPart = Boolean($('partId').value);
+                form.inert = locked;
+                form.setAttribute('aria-busy', state.editorLoading ? 'true' : 'false');
+                const status = $('editorLoadState');
+                status.classList.toggle('hidden', !state.editorLoading && !state.editorLoadError);
+                status.classList.toggle('error', state.editorLoadError);
+                $('editorLoadMessage').textContent = t(state.editorLoadError ? 'partDetailsLoadFailed' : 'loadingPartDetails');
+                const button = $('savePartBtn');
+                button.disabled = bridge.demo || locked || state.editorPendingImages > 0 || (existingPart && !state.editorDetailLoaded);
+                button.textContent = state.editorSaving ? t('saving') : t('savePart');
+            }
+
+            async function loadEditorDetails(partId, loadId = state.editorLoadId) {
+                try {
+                    const detail = normalizePartResponse(await api.getPart(partId));
+                    if (!state.editorOpen || loadId !== state.editorLoadId || $('partId').value !== String(partId)) return;
+                    if (detail.imageCount > detail.images.length) throw new Error(t('partDetailsIncomplete'));
+                    if (state.editorDirty) {
+                        state.editorPart = { ...detail, history: detail.history };
+                        state.editorImages = mergeEditorImagesWithDetail(state.editorImages, detail.images, state.removedImageIds);
+                        renderEditorImages(); renderHistory(); clearImageErrorIfValid();
+                    } else {
+                        state.editorPart = detail; state.editorImages = detail.images.map((img) => ({ ...img }));
+                        populateEditor(detail, { preserveFocus: true });
+                    }
+                    state.editorDetailLoaded = true; state.editorLoadError = false;
+                } catch (error) {
+                    if (!state.editorOpen || loadId !== state.editorLoadId || $('partId').value !== String(partId)) return;
+                    state.editorDetailLoaded = false; state.editorLoadError = true;
+                    showToast(safeMessage(error), 'error');
+                } finally {
+                    if (state.editorOpen && loadId === state.editorLoadId && $('partId').value === String(partId)) {
+                        state.editorLoading = false; updateEditorControlState();
+                    }
+                }
+            }
+
+            function populateEditor(part, { preserveFocus = false } = {}) {
+                $('partId').value = part.id || '';
+                $('partCodeInput').value = part.partCode || '';
+                $('partNameInput').value = part.partName || '';
+                $('supplierInput').value = part.supplier || '';
+                $('supplierPartInput').value = part.supplierPartNo || '';
+                $('priceInput').value = part.price ? Number(part.price).toFixed(2) : '';
+                $('effectiveDateInput').value = part.effectiveAt ? String(part.effectiveAt).slice(0, 10) : '';
+                $('notesInput').value = part.notes || '';
+                $('drawerTitle').textContent = t(part.id ? 'editPartTitle' : 'newPartTitle');
+                $('historySection').classList.toggle('hidden', !part.id);
+                renderEditorImages(); renderHistory(); clearErrors();
+                if (!preserveFocus) setTimeout(() => $('partCodeInput').focus(), 0);
+            }
+
+            function showEditor() {
+                $('drawerBackdrop').classList.remove('hidden'); $('partDrawer').classList.remove('hidden');
+                document.body.style.overflow = 'hidden';
+            }
+
+            async function requestCloseEditor() {
+                if (!state.editorOpen) return;
+                if (state.editorDirty) {
+                    const confirmed = await confirmAction({ title:t('unsavedTitle'), message:t('unsavedMessage'), okText:t('leave'), danger:true });
+                    if (!confirmed) return;
+                }
+                closeEditor();
+            }
+
+            function closeEditor() {
+                state.editorLoadId += 1;
+                state.editorOpen = false; state.editorDirty = false; state.editorPart = null; state.editorImages = []; state.removedImageIds = [];
+                state.editorLoading = false; state.editorLoadError = false; state.editorDetailLoaded = false; state.editorSaving = false; state.editorPendingImages = 0;
+                $('drawerBackdrop').classList.add('hidden'); $('partDrawer').classList.add('hidden'); document.body.style.overflow = '';
+                if (state.previousFocus && typeof state.previousFocus.focus === 'function') state.previousFocus.focus();
+            }
+
+            function clearErrors() { ['partCodeError','priceError','imageError'].forEach((id) => { $(id).textContent = ''; $(id).classList.add('hidden'); }); }
+            function showFieldError(id, message) { $(id).textContent = message; $(id).classList.remove('hidden'); }
+
+            function validateEditor() {
+                clearErrors(); let valid = true;
+                const code = $('partCodeInput').value.trim();
+                if (!code) { showFieldError('partCodeError', t('codeRequired')); valid = false; }
+                const priceText = $('priceInput').value.trim(); const price = Number(priceText);
+                if (!Number.isFinite(price) || price <= 0 || price > 999999999.99 || !/^\d+(?:\.\d{1,2})?$/.test(priceText)) { showFieldError('priceError', t('priceInvalid')); valid = false; }
+                if (state.editorImages.length < 1) { showFieldError('imageError', t('imageRequired')); valid = false; }
+                if (!valid) ($('partCodeError').classList.contains('hidden') ? $('priceInput') : $('partCodeInput')).focus();
+                return valid;
+            }
+
+            async function saveEditor() {
+                if (bridge.demo) { showToast(t('apiUnavailable'), 'error'); return; }
+                if (state.editorLoading || state.editorSaving || state.editorPendingImages > 0 || ($('partId').value && !state.editorDetailLoaded)) {
+                    showToast(t(state.editorLoadError ? 'partDetailsLoadFailed' : 'loadingPartDetails'), state.editorLoadError ? 'error' : 'info');
+                    return;
+                }
+                if (!validateEditor()) return;
+                state.editorSaving = true; updateEditorControlState();
+                try {
+                    const price = Number($('priceInput').value);
+                    const orderedImages = state.editorImages.map((image, index) => image.isNew
+                        ? { clientId:image.clientId, name:image.name, mimeType:image.mimeType, dataUrl:image.dataUrl, thumbnailDataUrl:image.thumbnailDataUrl, sortOrder:index }
+                        : { id:image.id, imageId:image.id, sortOrder:index });
+                    const payload = {
+                        id: $('partId').value || undefined,
+                        partCode: $('partCodeInput').value.trim(), partName: $('partNameInput').value.trim(),
+                        supplier: $('supplierInput').value.trim(), supplierPartNo: $('supplierPartInput').value.trim(),
+                        price, priceMinor: Math.round(price * 100), priceSatang: Math.round(price * 100), currency: 'THB', effectiveDate: $('effectiveDateInput').value || null,
+                        notes: $('notesInput').value.trim(),
+                        images: orderedImages,
+                        existingImageIds: orderedImages.filter((image) => image.id).map((image) => image.id),
+                        newImages: orderedImages.filter((image) => image.dataUrl),
+                        imageOrder: orderedImages.map((image) => image.id || image.clientId),
+                        removedImageIds: [...state.removedImageIds]
+                    };
+                    const savedEnvelope = unwrap(await api.savePart(payload)) || {};
+                    const saved = savedEnvelope.part || savedEnvelope.item || savedEnvelope;
+                    notifyPartLibraryChanged(payload.id ? 'updated' : 'created', pick(saved, ['id','partId','part_id'], payload.id || null));
+                    state.editorDirty = false; closeEditor(); showToast(t('saveSuccess'), 'success'); await loadAll();
+                } catch (error) {
+                    const code = error && (error.code || error.message || '');
+                    if (/duplicate|unique|part.?code/i.test(String(code))) showFieldError('partCodeError', safeMessage(error));
+                    else showToast(safeMessage(error), 'error', 6500);
+                } finally { state.editorSaving = false; updateEditorControlState(); }
+            }
+
+            function markEditorDirty() { if (state.editorOpen && !state.editorLoading && !state.editorSaving) state.editorDirty = true; }
+
+            async function addFiles(fileList) {
+                if (!state.editorOpen || state.editorLoading || state.editorSaving) return;
+                const loadId = state.editorLoadId;
+                const editorIsCurrent = () => state.editorOpen && state.editorLoadId === loadId;
+                const files = Array.from(fileList || []);
+                if (!files.length) return;
+                const available = 5 - state.editorImages.length - state.editorPendingImages;
+                if (available <= 0) { showFieldError('imageError', t('maxImages')); return; }
+                if (files.length > available) showToast(t('maxImages'), 'error');
+                const accepted = files.slice(0, available).filter(file => {
+                    if (!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type)) { showToast(`${file.name}: ${t('invalidImage')}`, 'error'); return false; }
+                    if (file.size > 10 * 1024 * 1024) { showToast(`${file.name}: ${t('imageTooLarge')}`, 'error'); return false; }
+                    return true;
+                });
+                state.editorPendingImages += accepted.length;
+                updateEditorControlState();
+                for (const file of accepted) {
+                    if (!editorIsCurrent()) return;
+                    try {
+                        const dataUrl = await fileToDataUrl(file);
+                        if (!editorIsCurrent()) return;
+                        const thumbnailDataUrl = await createImageThumbnail(file, 240);
+                        if (!editorIsCurrent()) return;
+                        state.editorImages.push({ clientId: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`, name:file.name, mimeType:file.type, dataUrl, thumbnailDataUrl, source:dataUrl, thumbnailSource:thumbnailDataUrl, isNew:true });
+                        markEditorDirty();
+                    } catch (_) {
+                        if (editorIsCurrent()) showToast(`${file.name}: ${t('invalidImage')}`, 'error');
+                    } finally {
+                        if (editorIsCurrent()) {
+                            state.editorPendingImages = Math.max(0, state.editorPendingImages - 1);
+                            updateEditorControlState();
+                        }
+                    }
+                }
+                if (!editorIsCurrent()) return;
+                $('imageInput').value = ''; renderEditorImages(); clearImageErrorIfValid();
+            }
+
+            function fileToDataUrl(file) {
+                return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result || '')); reader.onerror = () => reject(reader.error || new Error('IMAGE_READ_FAILED')); reader.readAsDataURL(file); });
+            }
+
+            async function createImageThumbnail(file, maxDimension = 240) {
+                let bitmap = null;
+                let source = null;
+                try {
+                    if (typeof createImageBitmap === 'function') {
+                        bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+                        source = bitmap;
+                    } else {
+                        source = await new Promise((resolve, reject) => {
+                            const image = new Image(); const url = URL.createObjectURL(file);
+                            image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
+                            image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('IMAGE_DECODE_FAILED')); };
+                            image.src = url;
+                        });
+                    }
+                    const width = source.width || source.naturalWidth; const height = source.height || source.naturalHeight;
+                    if (!width || !height) throw new Error('IMAGE_DIMENSIONS_INVALID');
+                    const scale = Math.min(1, maxDimension / Math.max(width, height));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.max(1, Math.round(width * scale)); canvas.height = Math.max(1, Math.round(height * scale));
+                    const context = canvas.getContext('2d', { alpha: true });
+                    context.imageSmoothingEnabled = true; context.imageSmoothingQuality = 'high';
+                    context.drawImage(source, 0, 0, canvas.width, canvas.height);
+                    const thumbnailDataUrl = canvas.toDataURL('image/webp', .82);
+                    if (!thumbnailDataUrl.startsWith('data:image/webp')) throw new Error('THUMBNAIL_ENCODING_FAILED');
+                    return thumbnailDataUrl;
+                } finally {
+                    if (bitmap && typeof bitmap.close === 'function') bitmap.close();
+                }
+            }
+
+            function clearImageErrorIfValid() { if (state.editorImages.length) { $('imageError').textContent = ''; $('imageError').classList.add('hidden'); } }
+
+            function renderEditorImages() {
+                const grid = $('imageGrid'); grid.replaceChildren(); $('imageCounter').textContent = `${state.editorImages.length} / 5`;
+                state.editorImages.forEach((image, index) => {
+                    const tile = document.createElement('article'); tile.className = 'image-tile';
+                    const img = document.createElement('img'); img.alt = t('galleryAlt', { code:$('partCodeInput').value || t('partCode'), index:index+1 }); tile.append(img);
+                    if (image.isNew) img.src = image.thumbnailDataUrl || image.dataUrl; else hydrateImage(img, image, 'thumbnail', $('partId').value, img.alt);
+                    const position = document.createElement('span'); position.className = 'image-position'; position.textContent = index + 1; tile.append(position);
+                    if (index === 0) { const primary = document.createElement('span'); primary.className = 'image-primary'; primary.textContent = t('primary'); tile.append(primary); }
+                    const controls = document.createElement('div'); controls.className = 'image-controls';
+                    const left = document.createElement('button'); left.type='button'; left.textContent='←'; left.title=t('moveLeft'); left.setAttribute('aria-label', t('moveLeft')); left.disabled=index===0; left.addEventListener('click', () => moveEditorImage(index,-1)); controls.append(left);
+                    const right = document.createElement('button'); right.type='button'; right.textContent='→'; right.title=t('moveRight'); right.setAttribute('aria-label', t('moveRight')); right.disabled=index===state.editorImages.length-1; right.addEventListener('click', () => moveEditorImage(index,1)); controls.append(right);
+                    const remove = document.createElement('button'); remove.type='button'; remove.className='remove'; remove.textContent='×'; remove.title=t('removeImage'); remove.setAttribute('aria-label', t('removeImage')); remove.addEventListener('click', () => removeEditorImage(index)); controls.append(remove);
+                    tile.append(controls); grid.append(tile);
+                });
+            }
+
+            function moveEditorImage(index, direction) {
+                const target = index + direction; if (target < 0 || target >= state.editorImages.length) return;
+                [state.editorImages[index], state.editorImages[target]] = [state.editorImages[target], state.editorImages[index]];
+                markEditorDirty(); renderEditorImages();
+            }
+
+            function removeEditorImage(index) {
+                const [removed] = state.editorImages.splice(index, 1);
+                if (removed && !removed.isNew && removed.id) state.removedImageIds.push(removed.id);
+                markEditorDirty(); renderEditorImages();
+            }
+
+            function renderHistory() {
+                const list = $('historyList'); list.replaceChildren();
+                const raw = (state.editorPart && state.editorPart.history) || [];
+                if (!raw.length) { const empty = document.createElement('div'); empty.className='field-help'; empty.textContent=t('noHistory'); list.append(empty); return; }
+                raw.forEach((item) => {
+                    const row = document.createElement('article'); row.className='history-item';
+                    const left = document.createElement('div'); const minor=pick(item,['priceMinor','price_minor']); const value=minor!==undefined?toNumber(minor)/100:toNumber(pick(item,['price','purchasePrice','purchase_price'],0));
+                    const price=document.createElement('div'); price.className='history-price'; price.textContent=`฿${formatMoney(value)}`; left.append(price);
+                    const meta=document.createElement('div'); meta.className='history-meta'; meta.textContent=[pick(item,['supplier'],''),pick(item,['supplierPartNo','supplier_part_no'],'')].filter(Boolean).join(' · ') || t('unknown'); left.append(meta); row.append(left);
+                    const date=document.createElement('div'); date.className='history-date'; date.textContent=formatDate(pick(item,['effectiveAt','effective_at','createdAt','created_at','recordedAt','recorded_at'],null)); row.append(date); list.append(row);
+                });
+            }
+
+            async function archivePart(part) {
+                const confirmed = await confirmAction({ title:t('archiveTitle'), message:t('archiveMessage'), okText:t('archive'), danger:true }); if (!confirmed) return;
+                try { unwrap(await api.archivePart(part.id)); notifyPartLibraryChanged('archived', part.id); showToast(t('archiveSuccess'), 'success'); await loadAll(); } catch (error) { showToast(safeMessage(error), 'error'); }
+            }
+
+            async function restorePart(part) {
+                const confirmed = await confirmAction({ title:t('restoreTitle'), message:t('restoreMessage'), okText:t('restore'), danger:false }); if (!confirmed) return;
+                try { unwrap(await api.restorePart(part.id)); notifyPartLibraryChanged('restored', part.id); showToast(t('restoreSuccess'), 'success'); await loadAll(); } catch (error) { showToast(safeMessage(error), 'error'); }
+            }
+
+            async function createBackup() {
+                try { const result = await api.backup(); if (isCancelled(result)) return; showToast(t('backupSuccess'), 'success'); }
+                catch (error) { showToast(safeMessage(error), 'error'); }
+            }
+
+            async function restoreBackup() {
+                const confirmed = await confirmAction({ title:t('restoreBackupTitle'), message:t('restoreBackupMessage'), okText:t('restoreBackup'), danger:true }); if (!confirmed) return;
+                try { const result = await api.restoreBackup(); if (isCancelled(result)) return; notifyPartLibraryChanged('backup-restored'); showToast(t('restoreBackupSuccess'), 'success'); await loadAll({ resetPage:true }); }
+                catch (error) { showToast(safeMessage(error), 'error', 6500); }
+            }
+
+            function normalizeHistoryResponse(raw) {
+                const value = unwrap(raw) || {};
+                if (Array.isArray(value)) return value;
+                if (Array.isArray(value.items)) return value.items;
+                if (Array.isArray(value.history)) return value.history;
+                if (Array.isArray(value.priceHistory)) return value.priceHistory;
+                if (value.part) return pick(value.part, ['priceHistory','price_history','history'], []);
+                return [];
+            }
+
+            async function openPriceHistory(part) {
+                state.previousFocus = document.activeElement;
+                state.historyOpen = true; state.historyPart = part;
+                $('historyDialogSubtitle').textContent = [part.partCode, part.partName].filter(Boolean).join(' · ') || t('partCode');
+                $('historyDialog').classList.remove('hidden');
+                $('historyDialogLoading').classList.remove('hidden'); $('historyDialogEmpty').classList.add('hidden'); $('historyDialogTable').classList.add('hidden');
+                setTimeout(() => $('historyDialogCloseIcon').focus(), 0);
+                try {
+                    let raw;
+                    if (typeof api.getPriceHistory === 'function') raw = await api.getPriceHistory(part.id, { page: 1, pageSize: 100 });
+                    else raw = await api.getPart(part.id);
+                    if (!state.historyOpen || state.historyPart.id !== part.id) return;
+                    renderHistoryDialog(normalizeHistoryResponse(raw));
+                } catch (error) {
+                    if (state.historyOpen) { renderHistoryDialog([]); showToast(safeMessage(error), 'error'); }
+                }
+            }
+
+            function renderHistoryDialog(items) {
+                $('historyDialogLoading').classList.add('hidden');
+                $('historyDialogEmpty').classList.toggle('hidden', items.length !== 0);
+                $('historyDialogTable').classList.toggle('hidden', items.length === 0);
+                const body = $('historyDialogBody'); body.replaceChildren();
+                items.forEach((item) => {
+                    const row = document.createElement('tr');
+                    row.append(createTextCell('', formatHistoryDate(pick(item, ['effectiveAt','effective_at','effectiveDate','effective_date','createdAt','created_at','recordedAt','recorded_at'], null))));
+                    const minor = pick(item, ['priceSatang','price_satang','priceMinor','price_minor']);
+                    const price = minor !== undefined ? toNumber(minor) / 100 : toNumber(pick(item, ['price','purchasePrice','purchase_price'], 0));
+                    row.append(createTextCell('price', `฿${formatMoney(price)}`));
+                    row.append(createTextCell('', String(pick(item, ['supplier','supplierName','supplier_name'], ''))));
+                    row.append(createTextCell('supplier-part', String(pick(item, ['supplierPartNo','supplier_part_no'], ''))));
+                    row.append(createTextCell('', String(pick(item, ['source','priceSource','price_source'], 'manual'))));
+                    body.append(row);
+                });
+            }
+
+            function closePriceHistory() {
+                state.historyOpen = false; state.historyPart = null; $('historyDialog').classList.add('hidden');
+                if (state.previousFocus && typeof state.previousFocus.focus === 'function') state.previousFocus.focus();
+            }
+
+            async function openLightbox(listPart) {
+                state.previousFocus = document.activeElement;
+                try {
+                    const detail = listPart.images.length >= listPart.imageCount ? listPart : normalizePartResponse(await api.getPart(listPart.id), listPart);
+                    if (!detail.images.length) return;
+                    state.lightboxPart=detail; state.lightboxImages=detail.images; state.lightboxIndex=0; state.lightboxZoom=1; state.lightboxOpen=true;
+                    $('lightbox').classList.remove('hidden'); document.body.style.overflow='hidden'; renderLightbox(); setTimeout(()=>$('closeLightboxBtn').focus(),0);
+                } catch (error) { showToast(safeMessage(error),'error'); }
+            }
+
+            function closeLightbox() {
+                state.lightboxOpen=false; state.lightboxPart=null; state.lightboxImages=[]; $('lightbox').classList.add('hidden'); document.body.style.overflow='';
+                if (state.previousFocus && typeof state.previousFocus.focus==='function') state.previousFocus.focus();
+            }
+
+            function selectLightboxImage(index) {
+                const count=state.lightboxImages.length; if (!count) return;
+                state.lightboxIndex=(index+count)%count; state.lightboxZoom=1; renderLightbox();
+            }
+
+            function setLightboxZoom(next) { state.lightboxZoom=Math.max(.5,Math.min(3,Math.round(next*4)/4)); $('lightboxImage').style.transform=`scale(${state.lightboxZoom})`; $('zoomResetBtn').textContent=`${Math.round(state.lightboxZoom*100)}%`; }
+
+            function renderLightbox() {
+                if (!state.lightboxOpen) return;
+                const image=state.lightboxImages[state.lightboxIndex]; const part=state.lightboxPart;
+                $('lightboxTitle').textContent=[part.partCode,part.partName].filter(Boolean).join(' · ') || t('partCode');
+                $('lightboxCounter').textContent=`${state.lightboxIndex+1} / ${state.lightboxImages.length}`;
+                const img=$('lightboxImage'); img.removeAttribute('src'); img.alt=t('galleryAlt',{code:part.partCode,index:state.lightboxIndex+1}); img.style.transform=`scale(${state.lightboxZoom})`;
+                hydrateImage(img,image,'full',part.id,img.alt); $('zoomResetBtn').textContent=`${Math.round(state.lightboxZoom*100)}%`;
+                $('lightboxPrevBtn').classList.toggle('hidden',state.lightboxImages.length<2); $('lightboxNextBtn').classList.toggle('hidden',state.lightboxImages.length<2);
+                const thumbs=$('lightboxThumbs'); thumbs.replaceChildren();
+                state.lightboxImages.forEach((thumbImage,index)=>{const button=document.createElement('button');button.type='button';button.className=`lightbox-thumb ${index===state.lightboxIndex?'active':''}`;button.setAttribute('aria-label',t('galleryAlt',{code:part.partCode,index:index+1}));const thumb=document.createElement('img');thumb.alt='';button.append(thumb);hydrateImage(thumb,thumbImage,'thumbnail',part.id,'');button.addEventListener('click',()=>selectLightboxImage(index));thumbs.append(button);});
+            }
+
+            function confirmAction({ title, message, okText, danger = false }) {
+                if (state.confirmResolve) state.confirmResolve(false);
+                $('confirmTitle').textContent=title; $('confirmMessage').textContent=message; $('confirmOkBtn').textContent=okText || t('confirm');
+                $('confirmOkBtn').className=`btn ${danger?'btn-danger':'btn-primary'}`; $('confirmDialog').classList.remove('hidden');
+                setTimeout(()=>$('confirmCancelBtn').focus(),0);
+                return new Promise((resolve)=>{state.confirmResolve=resolve;});
+            }
+
+            function resolveConfirm(value) {
+                const resolve=state.confirmResolve; state.confirmResolve=null; $('confirmDialog').classList.add('hidden'); if(resolve) resolve(Boolean(value));
+            }
+
+            function showToast(message, type='info', duration=4200) {
+                const toast=document.createElement('div');toast.className=`toast ${type}`;
+                const icon=document.createElement('span');icon.className='toast-icon';icon.textContent=type==='success'?'✓':type==='error'?'⚠':'ℹ';toast.append(icon);
+                const text=document.createElement('div');text.className='toast-message';text.textContent=message;toast.append(text);
+                const close=document.createElement('button');close.type='button';close.className='toast-close';close.textContent='×';close.setAttribute('aria-label',t('close'));close.addEventListener('click',()=>toast.remove());toast.append(close);
+                $('toastRegion').append(toast);setTimeout(()=>toast.remove(),duration);
+            }
+
+            function trapFocus(event, container) {
+                if (event.key!=='Tab') return;
+                const nodes=Array.from(container.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')).filter((node)=>!node.classList.contains('hidden')&&node.offsetParent!==null);
+                if(!nodes.length)return;const first=nodes[0],last=nodes[nodes.length-1];
+                if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+            }
+
+            function bindEvents() {
+                $('langTh').addEventListener('click',()=>setLanguage('th')); $('langEn').addEventListener('click',()=>setLanguage('en'));
+                let searchTimer=null;$('searchInput').addEventListener('input',(event)=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{state.query=event.target.value.trim();loadAll({resetPage:true});},260);});
+                $('supplierFilter').addEventListener('change',(event)=>{state.supplier=event.target.value;loadAll({resetPage:true});});
+                $('statusFilter').addEventListener('change',(event)=>{state.status=event.target.value;loadAll({resetPage:true});});
+                $('refreshBtn').addEventListener('click',()=>loadAll());
+                $('pageSizeSelect').addEventListener('change',(event)=>{state.pageSize=Number(event.target.value)||25;loadAll({resetPage:true});});
+                $('prevPageBtn').addEventListener('click',()=>{if(state.page>1){state.page--;loadAll();}});$('nextPageBtn').addEventListener('click',()=>{if(state.page<Math.ceil(state.total/state.pageSize)){state.page++;loadAll();}});
+                $('addPartBtn').addEventListener('click',()=>openEditor());$('emptyAddBtn').addEventListener('click',()=>openEditor());
+                $('backupBtn').addEventListener('click',createBackup);$('restoreBackupBtn').addEventListener('click',restoreBackup);
+                $('closeDrawerBtn').addEventListener('click',requestCloseEditor);$('cancelDrawerBtn').addEventListener('click',requestCloseEditor);$('drawerBackdrop').addEventListener('click',requestCloseEditor);$('savePartBtn').addEventListener('click',saveEditor);
+                $('partForm').addEventListener('input',markEditorDirty);$('partForm').addEventListener('change',markEditorDirty);
+                $('imageDrop').addEventListener('click',()=>$('imageInput').click());$('imageInput').addEventListener('change',(event)=>addFiles(event.target.files));
+                ['dragenter','dragover'].forEach((name)=>$('imageDrop').addEventListener(name,(event)=>{event.preventDefault();$('imageDrop').classList.add('dragover');}));
+                ['dragleave','drop'].forEach((name)=>$('imageDrop').addEventListener(name,(event)=>{event.preventDefault();$('imageDrop').classList.remove('dragover');}));
+                $('imageDrop').addEventListener('drop',(event)=>addFiles(event.dataTransfer.files));
+                $('closeLightboxBtn').addEventListener('click',closeLightbox);$('lightboxPrevBtn').addEventListener('click',()=>selectLightboxImage(state.lightboxIndex-1));$('lightboxNextBtn').addEventListener('click',()=>selectLightboxImage(state.lightboxIndex+1));
+                $('zoomOutBtn').addEventListener('click',()=>setLightboxZoom(state.lightboxZoom-.25));$('zoomInBtn').addEventListener('click',()=>setLightboxZoom(state.lightboxZoom+.25));$('zoomResetBtn').addEventListener('click',()=>setLightboxZoom(1));
+                $('confirmCancelBtn').addEventListener('click',()=>resolveConfirm(false));$('confirmOkBtn').addEventListener('click',()=>resolveConfirm(true));
+                $('historyDialogCloseIcon').addEventListener('click',closePriceHistory);$('historyDialogCloseBtn').addEventListener('click',closePriceHistory);
+                const revokeAllObjectUrls = () => {
+                    state.objectUrls.forEach((url) => { try { URL.revokeObjectURL(url); } catch (_) {} });
+                    state.objectUrls.clear();
+                };
+                window.addEventListener('pagehide', revokeAllObjectUrls);
+                window.addEventListener('beforeunload', revokeAllObjectUrls);
+                window.addEventListener('storage',(event)=>{if(event.key==='language')setLanguage(event.newValue,false);});
+                window.addEventListener('message',(event)=>{if(event.origin!==window.location.origin)return;const data=event.data;if(data&&data.type==='cnc-costify-language')setLanguage(data.language,false);});
+                document.addEventListener('keydown',(event)=>{
+                    if(!state.confirmResolve&&state.lightboxOpen){if(event.key==='Escape'){event.preventDefault();closeLightbox();}else if(event.key==='ArrowLeft'){event.preventDefault();selectLightboxImage(state.lightboxIndex-1);}else if(event.key==='ArrowRight'){event.preventDefault();selectLightboxImage(state.lightboxIndex+1);}else if(event.key==='+'||event.key==='='){event.preventDefault();setLightboxZoom(state.lightboxZoom+.25);}else if(event.key==='-'){event.preventDefault();setLightboxZoom(state.lightboxZoom-.25);}trapFocus(event,$('lightbox'));return;}
+                    if(state.confirmResolve){if(event.key==='Escape'){event.preventDefault();resolveConfirm(false);}trapFocus(event,$('confirmDialog'));return;}
+                    if(state.historyOpen){if(event.key==='Escape'){event.preventDefault();closePriceHistory();}trapFocus(event,$('historyDialog'));return;}
+                    if(state.editorOpen){if(event.key==='Escape'){event.preventDefault();requestCloseEditor();}trapFocus(event,$('partDrawer'));}
+                });
+            }
+
+            function init() {
+                bindEvents();
+                $('demoBanner').classList.toggle('hidden',!bridge.demo);
+                document.querySelectorAll('[data-mutation-control]').forEach((node)=>{node.disabled=bridge.demo;});
+                applyTranslations(); loadAll();
+                window.PartLibraryUI = Object.freeze({ reload:()=>loadAll(), setLanguage:(lang)=>setLanguage(lang,false), isDemo:bridge.demo });
+            }
+
+            init();
+        })();
+    </script>
+</body>
+</html>

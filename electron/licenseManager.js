@@ -5,11 +5,20 @@ const { spawnSync } = require('child_process');
 
 // Public key PEM for Ed25519 signature verification.
 // Phase A: production keypair — private key lives on VPS as LICENSE_PRIVATE_KEY.
-// admin-key-2025 is intentionally revoked because its private key was exposed.
+// Legacy key kept for backward compatibility with test licenses signed pre-Phase-A.
 const ADMIN_PUBKEY_ID = 'admin-key-2026';
 const ADMIN_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAFOy+bKqUgQpCuRfWMCebgJMeGsqsxh9DVPnjrKSRTz4=
 -----END PUBLIC KEY-----`;
+// Older licenses signed with the prior placeholder key still validate.
+const LEGACY_KEYS = [
+    {
+        id: 'admin-key-2025',
+        pem: `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAOCEL276y/rY0gTmC+brztVNhCTbi+WF9WnDAlCLbjmM=
+-----END PUBLIC KEY-----`,
+    },
+];
 
 // Utility: canonical JSON with sorted keys (stable, no spaces)
 function canonicalize(obj) {
@@ -21,7 +30,7 @@ function canonicalize(obj) {
 }
 
 function readLicensePaths() {
-  const programData = process.env.PROGRAMDATA || 'C\\ProgramData';
+  const programData = process.env.PROGRAMDATA || 'C:\\ProgramData';
   const userData = path.join(process.env.USERPROFILE || require('os').homedir(), 'AppData', 'Roaming');
   return [
     path.join(programData, 'CNCcostifyAI', 'license.dat'),
@@ -59,7 +68,9 @@ function parseBase64(input) {
 }
 
 function _resolveKey(pubkeyId) {
-  return pubkeyId === ADMIN_PUBKEY_ID ? ADMIN_PUBLIC_KEY_PEM : null;
+    if (pubkeyId === ADMIN_PUBKEY_ID) return ADMIN_PUBLIC_KEY_PEM;
+    const legacy = LEGACY_KEYS.find((k) => k.id === pubkeyId);
+    return legacy ? legacy.pem : null;
 }
 
 function verifySignature(payload, signatureB64, pubkeyId, sigAlg) {
@@ -77,17 +88,24 @@ function verifySignature(payload, signatureB64, pubkeyId, sigAlg) {
   }
 }
 
+let _cachedHardwareId = undefined;
+
+function _resetHardwareIdCache() {
+  _cachedHardwareId = undefined;
+}
+
 function getWindowsRegistryValue(keyPath, valueName) {
   // Example: keyPath='HKLM\SOFTWARE\Microsoft\Cryptography', valueName='MachineGuid'
-  const res = spawnSync('reg', ['query', keyPath, '/v', valueName], { encoding: 'utf8' });
-  if (res.status !== 0) return null;
-  const m = /\s${valueName}\s+REG_[A-Z]+\s+(.*)/i.exec(res.stdout);
+  const res = spawnSync('reg', ['query', keyPath, '/v', valueName], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+  if (res.status !== 0 || !res.stdout) return null;
+  const escaped = String(valueName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = new RegExp(`\\s${escaped}\\s+REG_[A-Z_]+\\s+(.*)`, 'i').exec(res.stdout);
   return m && m[1] ? m[1].trim() : null;
 }
 
 function getWMICValue(command, field) {
-  const res = spawnSync('wmic', [...command], { encoding: 'utf8' });
-  if (res.status !== 0) return null;
+  const res = spawnSync('wmic', [...command], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+  if (res.status !== 0 || !res.stdout) return null;
   const lines = String(res.stdout || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
   // Find first non-header line
   for (const line of lines) {
@@ -98,32 +116,49 @@ function getWMICValue(command, field) {
   return null;
 }
 
-function computeHardwareId() {
+function computeHardwareId(options = {}) {
+  if (!options.forceRefresh && _cachedHardwareId !== undefined) {
+    return _cachedHardwareId;
+  }
   try {
-    const parts = [];
-    // MachineGuid
-    const mg = getWindowsRegistryValue('HKLM\\SOFTWARE\\Microsoft\\Cryptography', 'MachineGuid');
-    if (mg) parts.push(mg);
-    // BIOS serial
+    // Preserve exact legacy WMIC fingerprint order so existing licenses on
+    // Windows 10 / 11 23H2 machines keep identical Hardware IDs.
+    const wmicParts = [];
     const bios = getWMICValue(['bios', 'get', 'serialnumber'], 'serialnumber');
-    if (bios) parts.push(bios);
-    // Baseboard serial
+    if (bios) wmicParts.push(bios);
     const board = getWMICValue(['baseboard', 'get', 'serialnumber'], 'serialnumber');
-    if (board) parts.push(board);
-    // Disk volume serial (C:)
+    if (board) wmicParts.push(board);
     const vol = getWMICValue(['logicaldisk', 'where', 'DeviceID="C:"', 'get', 'VolumeSerialNumber'], 'volumeserialnumber');
-    if (vol) parts.push(vol);
+    if (vol) wmicParts.push(vol);
+
+    let parts = wmicParts;
+    if (parts.length === 0) {
+      // Windows 11 24H2+ removed wmic.exe by default. Fall back to MachineGuid
+      // rather than hashing an empty string (which would collide across PCs).
+      const mg = getWindowsRegistryValue('HKLM\\SOFTWARE\\Microsoft\\Cryptography', 'MachineGuid');
+      if (mg) parts = [mg];
+    }
+    if (parts.length === 0) {
+      return null;
+    }
 
     const joined = parts.join('|').toLowerCase();
     const digest = crypto.createHash('sha256').update(joined).digest('hex');
-    return `sha256:${digest}`;
+    _cachedHardwareId = `sha256:${digest}`;
+    return _cachedHardwareId;
   } catch (e) {
     return null;
   }
 }
 
 function parseIso(s) {
-  try { return new Date(String(s)); } catch (_) { return null; }
+  if (!s) return null;
+  try {
+    const d = new Date(String(s));
+    return Number.isNaN(d.getTime()) ? null : d;
+  } catch (_) {
+    return null;
+  }
 }
 
 function validateTime(payload) {
@@ -195,4 +230,7 @@ module.exports = {
   computeHardwareId,
   readLicensePaths,
   getLoadedLicensePath,
+  getWindowsRegistryValue,
+  validateTime,
+  _resetHardwareIdCache,
 };

@@ -19,6 +19,11 @@ type License = {
  * plans (yearly/lifetime). Returns null silently for free/monthly users.
  */
 export function AccountLicenseCard({ locale }: { locale: string }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
   const [license, setLicense] = useState<License | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -57,7 +62,7 @@ export function AccountLicenseCard({ locale }: { locale: string }) {
     locale === "th" ? "th-TH" : "en-US",
     { year: "numeric", month: "long", day: "numeric" }
   ).format(new Date(license.valid_until));
-  const daysLeft = isLifetime ? null : Math.max(0, Math.ceil((license.valid_until - Date.now()) / 86400000));
+  const daysLeft = isLifetime ? null : Math.max(0, Math.ceil((license.valid_until - now) / 86400000));
 
   return (
     <div className="bg-gradient-to-br from-emerald-50 to-teal-50 rounded-2xl shadow-lg border-2 border-emerald-200 p-6 mb-6">
@@ -107,7 +112,7 @@ export function AccountLicenseCard({ locale }: { locale: string }) {
 
       <p className="mt-3 text-xs text-slate-600">
         {locale === "th"
-          ? <>📥 เปิด CNC Costify AI Desktop → แท็บ <strong>"สิทธิ์การใช้งาน"</strong> → กด <strong>"นำเข้าสิทธิ์การใช้งาน"</strong> → เลือกไฟล์ .dat ที่ดาวน์โหลด</>
+          ? <>📥 เปิด CNC Costify AI Desktop → แท็บ <strong>&quot;สิทธิ์การใช้งาน&quot;</strong> → กด <strong>&quot;นำเข้าสิทธิ์การใช้งาน&quot;</strong> → เลือกไฟล์ .dat ที่ดาวน์โหลด</>
           : <>📥 Open CNC Costify AI Desktop → <strong>License</strong> tab → click <strong>Import License</strong> → pick the .dat file</>}
       </p>
     </div>

@@ -1,14 +1,15 @@
 {
   "Brand": {
     "name": "CNC Costify AI",
-    "version": "V5.14",
-    "tagline": "Calculate CNC pricing with AI in 5 seconds"
+    "version": "V6.02",
+    "tagline": "CNC quoting from STEP, assemblies, and Drawing/BOM files"
   },
   "Nav": {
     "home": "Home",
     "features": "Features",
     "pricing": "Pricing",
     "docs": "Docs",
+    "tolerance": "Tolerance",
     "download": "Download",
     "contact": "Contact",
     "about": "About",
@@ -17,17 +18,17 @@
     "tryFree": "Try Free"
   },
   "Hero": {
-    "badge": "🎉 Launch Promotion — 50-70% off all plans",
-    "headline": "Calculate CNC pricing with AI",
-    "headlineHighlight": "in 5 seconds",
-    "subheadline": "Auto-analyze STEP / PDF / JPG drawings with AI, 100+ material database, and instant Excel export",
+    "badge": "V6.02 — New Excel worksheets always first",
+    "headline": "Quote complete CNC projects",
+    "headlineHighlight": "from one part to a full assembly",
+    "subheadline": "Read STEP geometry and effective quantities, extract XCAF assembly parts, and export PDF/JPG or Multi-Assembly workbooks using the same final post-discount pricing shown on screen.",
     "ctaPrimary": "Try Free",
     "ctaSecondary": "View Pricing",
     "stats": {
       "files": "Files Analyzed",
       "materials": "Materials in DB",
-      "speed": "Average Speed",
-      "speedValue": "5s/file"
+      "speed": "Supported Workflows",
+      "speedValue": "3 modes"
     }
   },
   "Pain": {
@@ -35,84 +36,84 @@
     "subtitle": "Common headaches every CNC shop deals with when quoting",
     "items": {
       "slow": {
-        "title": "Quoting takes hours",
-        "desc": "1 quote means measuring volume, finding material, calculating CNC time, adding coating — 1-2 hr per part"
+        "title": "One project is scattered across many files",
+        "desc": "STEP in one file, drawings across several PDFs, and BOM in another — forcing estimators to compare and retype every part."
       },
       "nostandard": {
-        "title": "Inconsistent pricing",
-        "desc": "Each estimator does it differently — some forget setup, some miss coating → margin leaks"
+        "title": "Assemblies contain nested and repeated parts",
+        "desc": "One occurrence-count mistake changes manufactured quantities, purchase quantities, and the total project cost."
       },
       "supplier": {
-        "title": "Calling suppliers for material prices",
-        "desc": "Open the spreadsheet, call vendors, wait for callbacks — hours wasted just on raw-material rates"
+        "title": "Part numbers are matched to drawings manually",
+        "desc": "Names in STEP, BOM, and PDF filenames rarely match exactly, making page-by-page matching slow and risky."
       },
       "latenight": {
-        "title": "Working late to meet quote deadlines",
-        "desc": "Customer sends drawings Friday afternoon, wants pricing Monday → your team works nights & weekends"
+        "title": "Wrong stock size destroys margin",
+        "desc": "Stock rounded below geometry or an incorrectly assumed cylinder can make the purchased material unusable."
       },
       "office": {
-        "title": "Stuck waiting for office hours",
-        "desc": "Customer emails a drawing at 11 PM — you can't respond because you have no material database or AI tools"
+        "title": "Manufactured and purchased parts price differently",
+        "desc": "Manufactured items use CNC formulas while purchased items need actual supplier prices. One formula cannot fit both."
       },
       "lostdeal": {
-        "title": "Lost deals from slow replies",
-        "desc": "Customer gets a quote from a competitor 2-3 days before yours → you've already lost the opportunity"
+        "title": "Pricing rules are scattered across spreadsheets",
+        "desc": "Material, precision, coating, surface, Wire Cut / EDM, and CNC rates get missed when they live in separate tables."
       }
     }
   },
   "Benefit": {
     "title": "What you get with CNC Costify AI",
-    "subtitle": "Hours → Seconds. Manual → 90% AI-assisted.",
+    "subtitle": "Reduce retyping, organize every source, and let engineers finish the review in one table.",
     "items": {
       "fast": {
-        "title": "Done in 5 seconds per file",
-        "desc": "From 1-2 hr → 5 seconds = 100× more quotes per day. Reply instantly, close deals fast."
+        "title": "Start with the files you actually have",
+        "desc": "Use STEP-only, PDF-only, or a complete Assembly + BOM package by choosing the workflow that fits."
       },
       "standard": {
-        "title": "One pricing standard across the team",
-        "desc": "Same formulas, material rates, coating rates for everyone. No more leaks from inconsistent calculations."
+        "title": "STEP quantity is the source of truth",
+        "desc": "XCAF rolls up real assembly occurrences. PDF/BOM enriches material and precision and reports differences without overwriting STEP quantity."
       },
       "noCall": {
-        "title": "No more calling suppliers",
-        "desc": "100+ materials with density & pricing built in — pick, click, get the number."
+        "title": "Stock passes safety rules",
+        "desc": "Axis and containment checks after rounding, plus geometry-confirmed cylinders, reduce undersized-stock risk."
       },
       "always": {
-        "title": "Works 24/7 — no business-hour bottleneck",
-        "desc": "Customer sends a drawing at 2 AM? Drag, drop, AI replies. Send back the quote within 5 minutes."
+        "title": "AI helps where the repetitive work lives",
+        "desc": "AI reads drawings/BOM, pre-fills data, and matches names or same-grade materials; uncertain or unresolved material prompts engineer selection and review."
       },
       "moreTime": {
-        "title": "Free up time for real work",
-        "desc": "Estimating that used to be 8 hr/day drops to 1-2 hr. Spend the rest on customers and process improvement."
+        "title": "Edit and recalculate in one table",
+        "desc": "Change material, stock, quantity, precision, processes, or price and refresh unit and selected totals immediately without a confirmation or recalculate step."
       },
       "winMore": {
-        "title": "Win more deals",
-        "desc": "Faster than competitors = higher win rate. Customers will even pay a small premium for the instant response."
+        "title": "Hand off standardized data to sales",
+        "desc": "Export a customer-ready sheet with part images, combining discounted CNC and processes into one value and listing included processes in engineering notes."
       }
     }
   },
   "Preview": {
     "title": "See the actual interface",
-    "subtitle": "Designed to be dead simple — drag a file, pick the material, hit Calculate.",
+    "subtitle": "V6.02 places newly created Home, PDF/JPG and Multi-Assembly Excel worksheets first and opens the new tab. Existing quote-session appends, Home-sized STEP images, pricing, quantities and Copy remain unchanged.",
     "spot1": {
       "badge": "STEP VOLUME",
       "title": "Auto volume + stock size from STEP files",
-      "desc": "Drop a STEP/STP file — OpenCASCADE engine computes the real volume and stock-bar size in 5 seconds.",
-      "b1": "✓ Engineering-grade volume accuracy",
-      "b2": "✓ Auto stock size (rectangular / cylindrical)",
-      "b3": "✓ Material + CNC + Setup + Coating on one screen"
+      "desc": "Drop a Single Part STEP/STP file. OpenCASCADE computes its volume and recommends safe stock before pricing.",
+      "b1": "✓ Detects Single Part vs Assembly before calculation",
+      "b2": "✓ Auto Box/Cylinder stock with containment checks",
+      "b3": "✓ Automatic quantity discount; high-value discount requires approval"
     },
     "spot2": {
-      "badge": "PDF/JPG AI BATCH",
-      "title": "Analyze multiple drawings at once",
-      "desc": "Batch-upload PDF/JPG drawings — AI extracts material, stock, coating, tolerance, holes for every file. Customer-ready summary table in seconds.",
-      "b1": "✓ Multi-AI: Gemini + OpenRouter (5 models) auto-fallback",
-      "b2": "✓ Reads stock size / notes / coating specs",
-      "b3": "✓ Instant Excel export — table ready for your customer"
+      "badge": "PDF/JPG DRAWING AI",
+      "title": "Analyze drawings with per-row quote integrity",
+      "desc": "Each PDF/JPG/PNG becomes one row. The app reads revision, material, and stock shape, blocks invalid prices, and confirms ready rows during one-click Excel export.",
+      "b1": "✓ Explicit Round, Block, Plate, or Tube stock shape",
+      "b2": "✓ CNC base, quantity discount, savings, net, and price floor",
+      "b3": "✓ Row selection + one-click confirm/export + Excel audit fields"
     },
     "spot3": {
       "badge": "FULL CUSTOMIZATION",
       "title": "Tune pricing, materials, and coatings",
-      "desc": "100+ materials database (editable), CNC formulas per difficulty, Coating/Surface/Wire-Cut rates dialed to your shop.",
+      "desc": "100+ materials database (editable), CNC formulas per difficulty, and Coating / Surface / Wire Cut / EDM rates dialed to your shop.",
       "b1": "✓ 4 difficulty multipliers (easy → very hard)",
       "b2": "✓ Material DB 100+ — add/edit density and pricing",
       "b3": "✓ Backup / Restore settings between machines"
@@ -128,46 +129,46 @@
     "spot5": {
       "badge": "EXCEL EXPORT",
       "title": "Export to Excel — edit, share, turn into a quote in seconds",
-      "desc": "Every calculation auto-saves to your Excel file — one sheet per quote with technical notes, totals, and stock sizes. Send straight to your customer or sales team in your shop's standard format.",
-      "b1": "✓ Auto new sheet on every save — never overwrites previous quotes",
+      "desc": "Multi-Assembly exports 12 columns: 11 data columns plus one STEP image column, covering material, quantity, material cost, discounted CNC+Process, unit price, total, and notes listing included processes.",
+      "b1": "✓ Home appends to the current quote-round sheet — Start New begins another round",
       "b2": "✓ Pretty formatting + aligned numbers + highlighted totals",
       "b3": "✓ Open in Excel and add margin, discount, VAT, or your logo — instantly turn it into a customer-facing quote"
     }
   },
   "Features": {
-    "title": "Everything you need to price CNC parts in one place",
-    "subtitle": "Built for Thai CNC shops — easy, accurate, and saved automatically",
+    "title": "From customer files to engineer-controlled cost rows",
+    "subtitle": "Geometry, BOM, materials, manufacturing processes, pricing, and Excel in one workflow.",
     "items": {
       "step": {
-        "title": "Auto STEP File Analysis",
-        "desc": "Upload .step / .stp — OpenCASCADE computes volume + stock size automatically. No manual measuring required."
+        "title": "Safe, accurate Single STEP analysis",
+        "desc": "OpenCASCADE reads volume and stock, checks stock is never smaller than geometry on any axis, and blocks assemblies from being quoted as one part."
       },
       "pdfjpg": {
-        "title": "AI Reads PDF/JPG Drawings",
-        "desc": "Upload multiple PDF/JPG/PNG drawings at once. AI extracts Material, Stock Size, Coating, Tolerance, holes, etc."
+        "title": "XCAF Assembly + Multi-PDF/BOM",
+        "desc": "Extract products, components, and occurrences from STEP assemblies, attach multiple Drawing/BOM PDFs, assist part-number matching, and consolidate duplicate references into one row per STEP product."
       },
       "calc": {
         "title": "Auto Cost Calculation",
-        "desc": "Material + CNC + Setup + Coating + Surface + Wire Cut calculated using your shop's formula. Precision Base 1-20 levels."
+        "desc": "Material + CNC + setup + precision + coating + surface + Wire Cut / EDM use your shop database and formulas, with per-row editing."
       },
       "excel": {
         "title": "Save to Excel Instantly",
-        "desc": "Every calculation auto-saves to your Excel file in beautifully formatted sheets, with daily separation and highlighted totals."
+        "desc": "PDF/JPG and Multi-Assembly use the same pricing principle: CNC+Process includes net CNC, setup, and every priced process, with included processes listed in engineering notes."
       },
       "ai": {
-        "title": "Multi-AI Engine",
-        "desc": "Gemini primary + OpenRouter (Qwen, GLM, Claude, Llama) auto-fallback when quota exhausted."
+        "title": "AI drawing and BOM assistance",
+        "desc": "Choose Gemini, OpenRouter or OpenAI, its model and your own key to read drawings/BOM and match same-grade materials. Errors never automatically switch provider."
       },
       "chat": {
-        "title": "Material AI Chat",
-        "desc": "Ask about Density, Material Spec, Hardening, Coating, Tolerance, Welding and more — answers in 2 seconds."
+        "title": "Engineer Working Table",
+        "desc": "Search materials, edit stock and quantity, choose Manufacture/Purchase/Ignore, enter purchase prices, and tune precision and processes per row."
       }
     }
   },
   "Pricing": {
     "title": "Pick the plan that fits you",
-    "subtitle": "Free covers the essentials forever — paid plans unlock advanced AI features (PDF/JPG batch, Multi-AI, AI Chat) and unlimited files",
-    "promoBadge": "🎉 Launch Promo — 50% off all plans",
+    "subtitle": "Free includes 15 STEP files/month — use them any day or all at once. Paid plans add PDF/JPG, Multi-Assembly, Multi-STEP/PDF/BOM, advanced AI, and higher quotas.",
+    "promoBadge": "🎉 Special Promotion — Save up to 70%",
     "originalPrice": "Regular Price",
     "perDay": "files/day",
     "unlimited": "Unlimited",
@@ -181,8 +182,8 @@
     },
     "tiers": {
       "free": {
-        "name": "Free",
-        "tagline": "Try it out",
+        "name": "Free Lifetime",
+        "tagline": "Try 15 STEP files/month free",
         "cta": "Get Started Free"
       },
       "monthly": {
@@ -209,22 +210,23 @@
       "subtitleAll": "Included in every plan (Free / Monthly / Yearly / Lifetime)",
       "subtitlePaid": "Paid plans only (Monthly / Yearly / Lifetime)",
       "step": "📐 Upload STEP — auto volume + stock size analysis",
+      "assembly": "🧩 Multi-Assembly: multiple Part/Assembly STEP files with multiple Drawing/BOM PDFs",
       "pdfjpg": "🖼️ Upload PDF/JPG — AI drawing analysis (Multi-file)",
       "ai": "🤖 AI extracts Material, Stock, Coating, Tolerance, holes",
       "calc": "💰 Auto cost: Material + CNC + Setup + Coating",
       "matdb": "📊 100+ materials database with density & pricing",
       "excel": "📑 Auto-save to Excel with beautiful formatting",
-      "process": "🎨 Custom Coating + Surface + Wire Cut pricing",
+      "process": "🎨 Custom Coating + Surface + Wire Cut / EDM pricing",
       "multiai": "🧠 Multi-AI: Gemini + OpenRouter (5 models)",
       "chat": "💬 AI Chat for materials, spec, hardening, etc.",
-      "precision": "🔧 Precision Base 1-20 levels — adjustable multiplier",
+      "precision": "🔧 Precision starts at ×1.0 and can increase to ×3.5 per row",
       "lang": "🌐 TH/EN bilingual support",
       "zoom": "🔍 UI Zoom 50-200% — adjustable display size",
       "support": "📞 Lifetime support + free version upgrades"
     },
     "diff": {
       "title": "Plan Comparison",
-      "filesPerDay": "Files per day",
+      "filesPerDay": "Usage quota",
       "desktop": "Desktop install (run local)",
       "offline": "Offline use (no internet required)",
       "duration": "Validity",

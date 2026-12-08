@@ -38,10 +38,14 @@ function _deviceName() {
 
 async function _fetch(path, options = {}) {
     const url = path.startsWith('http') ? path : `${getApiBase()}${path}`;
-    const res = await fetch(url, options);
-    let data = null;
-    try { data = await res.json(); } catch (_) {}
-    return { ok: res.ok, status: res.status, data };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), path.startsWith('/api/ai/') ? 125000 : 10000);
+    try {
+        const res = await fetch(url, { ...options, signal: controller.signal });
+        let data = null;
+        try { data = await res.json(); } catch (_) {}
+        return { ok: res.ok, status: res.status, data };
+    } finally { clearTimeout(timer); }
 }
 
 // ─── Auth-link flow ─────────────────────────────────────────────────────
@@ -138,22 +142,23 @@ async function me() {
     const session = getSession();
     if (!session) return { ok: false, error: 'not_signed_in' };
     const { ok, status, data } = await _fetch('/api/desktop/me', { headers: _authHeaders(session) });
-    if (status === 401) {
+    if (status === 401 || status === 403) {
         // Token revoked or HW changed
         return { ok: false, error: data?.error || 'invalid_session', revoked: true };
     }
-    if (!ok) return { ok: false, error: data?.error || `http_${status}` };
+    if (!ok) return { ok: false, transient: [408,429,500,502,503,504].includes(status), error: data?.error || `http_${status}` };
+    if (!data?.user) return { ok: false, transient: true, error: 'invalid_session_response' };
     return { ok: true, user: data.user, quota: data.quota };
 }
 
-/** Pre-check quota for N files; returns { allowed, allowedCount, blocked, plan, limit, used, remaining }. */
-async function quotaCheck(requested = 1) {
+/** Pre-check quota for N files; returns { allowed, allowedCount, blocked, plan, period, limit, used, remaining, resetInMs }. */
+async function quotaCheck(requested = 1, fileType = null) {
     const session = getSession();
     if (!session) return { ok: false, error: 'not_signed_in' };
     const { ok, status, data } = await _fetch('/api/quota/check', {
         method: 'POST',
         headers: _authHeaders(session),
-        body: JSON.stringify({ requested }),
+        body: JSON.stringify({ requested, file_type: fileType }),
     });
     if (!ok) return { ok: false, error: data?.error || `http_${status}` };
     return { ok: true, ...data };

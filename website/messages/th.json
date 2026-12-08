@@ -1,14 +1,15 @@
 {
   "Brand": {
     "name": "CNC Costify AI",
-    "version": "V5.14",
-    "tagline": "คำนวณราคา CNC ด้วย AI ใน 5 วินาที"
+    "version": "V6.02",
+    "tagline": "ประเมินราคา CNC จาก STEP, Assembly และ Drawing/BOM"
   },
   "Nav": {
     "home": "หน้าหลัก",
     "features": "ฟีเจอร์",
     "pricing": "ราคา",
     "docs": "คู่มือ",
+    "tolerance": "Tolerance",
     "download": "ดาวน์โหลด",
     "contact": "ติดต่อ",
     "about": "เกี่ยวกับ",
@@ -17,17 +18,17 @@
     "tryFree": "ทดลองใช้ฟรี"
   },
   "Hero": {
-    "badge": "🎉 โปรโมชั่นเปิดตัว — ลด 50-70% ทุกแพ็กเกจ",
-    "headline": "คำนวณราคา CNC ด้วย AI",
-    "headlineHighlight": "ใน 5 วินาที",
-    "subheadline": "วิเคราะห์ไฟล์ STEP / PDF / JPG อัตโนมัติ ด้วย AI พร้อมฐานข้อมูลวัสดุ 100+ รายการ บันทึกผลลัพธ์ลง Excel ได้ทันที",
+    "badge": "V6.02 — ชีต Excel ใหม่อยู่ซ้ายสุดเสมอ",
+    "headline": "ประเมินราคา CNC ครบทั้งโปรเจกต์",
+    "headlineHighlight": "จากชิ้นงานเดียวถึง Assembly",
+    "subheadline": "อ่าน Geometry และจำนวนจริงจาก STEP, แยก Part จาก XCAF Assembly และ Export Excel ที่ใช้ราคาสุทธิหลังส่วนลดตรงกับหน้าจอ ทั้ง PDF/JPG และ Multi-Assembly",
     "ctaPrimary": "ทดลองใช้ฟรี",
     "ctaSecondary": "ดูแพ็กเกจ",
     "stats": {
       "files": "ไฟล์ที่วิเคราะห์",
       "materials": "วัสดุในระบบ",
-      "speed": "ความเร็วเฉลี่ย",
-      "speedValue": "5 วิ/ไฟล์"
+      "speed": "Workflow รองรับ",
+      "speedValue": "3 รูปแบบ"
     }
   },
   "Pain": {
@@ -35,84 +36,84 @@
     "subtitle": "ปัญหาที่โรงงาน CNC เจอเป็นประจำในการทำราคา",
     "items": {
       "slow": {
-        "title": "ทำราคาช้า ใช้เวลาหลายชั่วโมง",
-        "desc": "1 quote ต้องวัด Volume, หาวัสดุ, คำนวณ CNC time, รวมค่าชุบ — กว่าจะเสร็จ 1-2 ชม./งาน"
+        "title": "หนึ่งโปรเจกต์ ข้อมูลกระจายหลายไฟล์",
+        "desc": "STEP อยู่ไฟล์หนึ่ง, Drawing แยกหลาย PDF, BOM อีกชุด — ต้องเปิดเทียบและคีย์ข้อมูลซ้ำทีละ Part"
       },
       "nostandard": {
-        "title": "ราคาไม่มีมาตรฐาน",
-        "desc": "พนักงานแต่ละคนคิดต่างกัน บางครั้งลืมบวก Setup บางครั้ง Coating ตกหล่น → กำไรหาย"
+        "title": "Assembly มีหลายชั้นและ Part ซ้ำ",
+        "desc": "นับ Component และจำนวน Occurrence ผิดเพียงรายการเดียว ทำให้จำนวนผลิต จำนวนซื้อ และยอดรวมผิดทั้งโครงการ"
       },
       "supplier": {
-        "title": "ต้องโทรขอราคาวัสดุเอง",
-        "desc": "เปิด Excel ดูสต๊อก, โทรซัพพลายเออร์, รอตอบกลับ — เสียเวลาเป็นชั่วโมงสำหรับแค่ราคาวัสดุ"
+        "title": "จับคู่ Part No. กับ Drawing ด้วยมือ",
+        "desc": "ชื่อใน STEP, BOM และชื่อไฟล์ PDF มักเขียนไม่เหมือนกัน ต้องค้นหาทีละหน้าและเสี่ยงจับคู่ผิด"
       },
       "latenight": {
-        "title": "ทำงานตอนดึก เพื่อทำ Quote ให้ทันลูกค้า",
-        "desc": "ลูกค้าส่งงานมาบ่ายวันศุกร์ ขอราคาเช้าวันจันทร์ → ทีมคุณต้องอยู่ดึก/ทำงานเสาร์-อาทิตย์"
+        "title": "Stock Size คลาดเคลื่อน กำไรหาย",
+        "desc": "หากปัด Stock เล็กกว่า Geometry หรือเลือกทรงกระบอกผิด วัตถุดิบจริงจะใช้ไม่ได้และต้องสั่งใหม่"
       },
       "office": {
-        "title": "ต้องรอเวลาทำการ",
-        "desc": "ลูกค้าส่ง drawing ตอน 5 ทุ่ม — อยากตอบทันทีก็ตอบไม่ได้ เพราะไม่มีข้อมูลวัสดุ + AI ให้ใช้"
+        "title": "Part ผลิตและ Part จัดซื้อคิดราคาไม่เหมือนกัน",
+        "desc": "งานผลิตต้องใช้สูตร CNC แต่ Part จัดซื้อต้องกรอกราคาจริง หากใช้สูตรเดียวกันราคาจะผิดทันที"
       },
       "lostdeal": {
-        "title": "ตอบลูกค้าช้า → เสียดีล",
-        "desc": "ลูกค้าได้ราคาจากเจ้าอื่นก่อน 2-3 วัน → คุณยังไม่ได้คำตอบ เสียโอกาสปิดดีล"
+        "title": "สูตรและ Excel กระจัดกระจาย",
+        "desc": "วัสดุ, Precision, Coating, Surface, Wire Cut / EDM และราคา CNC อยู่คนละตาราง ทำให้ตกหล่นและตรวจย้อนหลังยาก"
       }
     }
   },
   "Benefit": {
     "title": "ใช้ CNC Costify AI แล้ว ผลลัพธ์ที่จะได้",
-    "subtitle": "เปลี่ยนจาก ชั่วโมง → วินาที, จาก ทำเองทั้งหมด → AI ช่วยทำ 90%",
+    "subtitle": "ลดงานคีย์ซ้ำ จัดข้อมูลเป็นระบบ และให้ Engineer ตรวจจบในตารางเดียว",
     "items": {
       "fast": {
-        "title": "เสร็จภายใน 5 วินาที/ไฟล์",
-        "desc": "จาก 1-2 ชม. → 5 วินาที = ทำ Quote ได้เพิ่ม 100x ต่อวัน — ตอบลูกค้าทันที ปิดดีลเร็ว"
+        "title": "เริ่มจากไฟล์ที่มีได้ทันที",
+        "desc": "มี STEP อย่างเดียว, PDF อย่างเดียว หรือมีทั้ง Assembly + BOM ก็เลือก Workflow ที่ตรงกับงานได้"
       },
       "standard": {
-        "title": "ราคามาตรฐานเดียวกันทั้งทีม",
-        "desc": "ทุกคนใช้สูตร, Material rate, Coating rate เหมือนกัน — ไม่มีคิดต่างคิดผิด กำไรไม่หาย"
+        "title": "จำนวน STEP คือ Source of Truth",
+        "desc": "XCAF อ่าน Assembly hierarchy และ occurrence จริงก่อนรวมจำนวน ส่วน PDF/BOM ใช้เติม Material, Precision และแสดงความต่างโดยไม่เขียนทับจำนวน STEP"
       },
       "noCall": {
-        "title": "ไม่ต้องโทรถามใคร",
-        "desc": "ฐานข้อมูลวัสดุ 100+ รายการ + Density/ราคาในมือ — เปิดเลย เลือกเลย ได้ราคาเลย"
+        "title": "Stock ผ่านกฎความปลอดภัย",
+        "desc": "ตรวจทุกแกนและ containment หลังปัด พร้อมยืนยัน Cylinder จาก Geometry เพื่อลดความเสี่ยงวัตถุดิบเล็กเกินไป"
       },
       "always": {
-        "title": "ทำงานได้ 24/7 ไม่ต้องรอเวลาทำการ",
-        "desc": "ลูกค้าส่ง drawing ตอนตี 2 — เปิดโปรแกรม ลากไฟล์ AI ตอบทันที ส่งราคากลับใน 5 นาที"
+        "title": "AI ช่วยตรงจุดที่กินเวลา",
+        "desc": "ช่วยอ่าน Drawing/BOM เติมข้อมูล จับคู่ชื่อและวัสดุเกรดเดียวกัน ส่วนรายการไม่มั่นใจหรือไม่พบวัสดุจะแจ้งให้ Engineer เลือกและตรวจเอง"
       },
       "moreTime": {
-        "title": "มีเวลาเหลือไปทำงานสำคัญอื่น",
-        "desc": "ทีมประเมินราคาที่เคยทำ 8 ชม./วัน เหลือแค่ 1-2 ชม. — เอาเวลาที่เหลือไปคุยลูกค้า/ปรับปรุงกระบวนการ"
+        "title": "แก้ไขและคำนวณในตารางเดียว",
+        "desc": "เปลี่ยนวัสดุ Stock QTY Precision Process หรือราคา แล้วระบบคำนวณราคา/ชิ้นและยอดรวมทันทีโดยไม่ต้องกดยืนยันหรือคำนวณซ้ำ"
       },
       "winMore": {
-        "title": "ปิดดีลได้มากขึ้น",
-        "desc": "ตอบเร็วกว่าคู่แข่ง = โอกาสได้งานสูงขึ้น ลูกค้ายอมจ่ายแพงกว่าเล็กน้อยถ้าได้ตอบทันที"
+        "title": "ส่งต่องานขายได้เป็นมาตรฐาน",
+        "desc": "Export Excel สำหรับลูกค้าพร้อมรูปชิ้นงาน โดยรวม CNC และ Process หลังส่วนลดไว้ในช่องเดียว และบอก Process ที่รวมแล้วในหมายเหตุ ก่อนเติม Margin และ VAT"
       }
     }
   },
   "Preview": {
     "title": "ดูตัวอย่างหน้าจอจริง",
-    "subtitle": "อินเตอร์เฟซที่ออกแบบให้ใช้ง่าย — ลากไฟล์, เลือกวัสดุ, กดคำนวณ",
+    "subtitle": "V6.02 วางชีต Excel ที่สร้างใหม่จากหน้าหลัก PDF/JPG และ Multi-Assembly ไว้ซ้ายสุดและเปิดชีตนั้น โดยคงการบันทึกต่อในรอบงานเดิม รูป STEP ขนาดเท่าหน้าหลัก ราคา จำนวน และ Copy เดิม",
     "spot1": {
       "badge": "STEP VOLUME",
       "title": "คำนวณ Volume + Stock Size อัตโนมัติ",
-      "desc": "ลากไฟล์ STEP/STP ลงไป — ระบบใช้ OpenCASCADE engine คำนวณปริมาตรจริงและขนาด Stock ที่ต้องสั่งซื้อ ภายใน 5 วินาที",
-      "b1": "✓ Volume แม่นยำระดับ engineering grade",
-      "b2": "✓ Auto Stock Size (สี่เหลี่ยม / ทรงกระบอก)",
-      "b3": "✓ Material Cost + CNC + Setup + Coating ในจอเดียว"
+      "desc": "ลากไฟล์ STEP/STP ของ Single Part ระบบใช้ OpenCASCADE คำนวณปริมาตรและเสนอ Stock พร้อมตรวจความปลอดภัยก่อนนำไปคิดราคา",
+      "b1": "✓ แยก Single Part กับ Assembly ก่อนคำนวณ",
+      "b2": "✓ Auto Stock Box / Cylinder พร้อม containment check",
+      "b3": "✓ ส่วนลดตาม QTY อัตโนมัติ และส่วนลดมูลค่าสูงต้องอนุมัติ"
     },
     "spot2": {
-      "badge": "PDF/JPG AI BATCH",
-      "title": "AI วิเคราะห์แบบงานทีละหลายๆ ไฟล์",
-      "desc": "อัปโหลด PDF/JPG หลายไฟล์พร้อมกัน — AI ดึง Material, Stock, Coating, Tolerance, รูเจาะ ออกมาให้ทุกไฟล์ พร้อมตารางสรุปราคาส่งลูกค้าได้ทันที",
-      "b1": "✓ Multi-AI: Gemini + OpenRouter (5 โมเดล) auto-fallback",
-      "b2": "✓ ตรวจ stock size / drawing notes / coating สเปก",
-      "b3": "✓ Export Excel ทันที — ตารางพร้อมส่งลูกค้า"
+      "badge": "PDF/JPG DRAWING AI",
+      "title": "วิเคราะห์แบบ พร้อม Quote Integrity ต่อแถว",
+      "desc": "แต่ละ PDF/JPG/PNG เป็นหนึ่งรายการ ระบบอ่าน Revision, Material และรูปทรง Stock บล็อกแถวที่คำนวณไม่ได้ แล้วจึงยืนยันแถวที่พร้อมและ Export Excel ในคลิกเดียว",
+      "b1": "✓ รูปทรง Stock ชัดเจน: Round, Block, Plate หรือ Tube",
+      "b2": "✓ แสดง CNC Base, ส่วนลด QTY, Saving, Net และ Price Floor",
+      "b3": "✓ เลือกแถว + One-click Confirm/Export + Excel audit fields"
     },
     "spot3": {
       "badge": "ปรับแต่งทุกอย่าง",
       "title": "ตั้งค่าราคา / วัสดุ / Coating ได้เอง",
-      "desc": "ฐานข้อมูลวัสดุ 100+ รายการพร้อมแก้ไข, สูตร CNC ตามความยากของงาน, ราคา Coating/Surface/Wire Cut ปรับให้ตรงโรงงานคุณ",
+      "desc": "ฐานข้อมูลวัสดุ 100+ รายการพร้อมแก้ไข, สูตร CNC ตามความยากของงาน, ราคา Coating / Surface / Wire Cut / EDM ปรับให้ตรงโรงงานคุณ",
       "b1": "✓ Process Pricing 4 ระดับ (ง่าย/ปานกลาง/ค่อนข้างยาก/ยากมาก)",
       "b2": "✓ Material Database 100+ — เพิ่ม/แก้ Density + ราคาเองได้",
       "b3": "✓ Backup / Restore Settings ส่งระหว่างเครื่องได้"
@@ -128,46 +129,46 @@
     "spot5": {
       "badge": "EXCEL EXPORT",
       "title": "ส่งออก Excel — แก้ไข ส่งต่อ พิมพ์ใบเสนอราคาได้ทันที",
-      "desc": "ผลลัพธ์ทุกการคำนวณบันทึกลงไฟล์ Excel ของคุณอัตโนมัติ — แต่ละการเสนอราคาแยก Sheet พร้อมหมายเหตุทางเทคนิค ราคารวม ขนาดวัสดุ ครบทุกคอลัมน์ พร้อมส่งให้ลูกค้าหรือทีมขายในรูปแบบมาตรฐานบริษัทคุณ",
-      "b1": "✓ Auto-Sheet ใหม่ทุกครั้งที่บันทึก — ไม่ทับของเก่า",
+      "desc": "Multi-Assembly ส่งออก 12 คอลัมน์: ข้อมูล 11 คอลัมน์และรูป STEP อีก 1 คอลัมน์ รวมวัสดุ จำนวน ค่าวัสดุ CNC+Process หลังส่วนลด ราคา/ชิ้น ยอดรวม และหมายเหตุ Process ที่รวมแล้ว",
+      "b1": "✓ หน้าหลักบันทึกต่อในชีตรอบงานเดียวกัน — กดเริ่มใหม่เพื่อเริ่มรอบใหม่",
       "b2": "✓ Format สวยงาม + ตัวเลขจัดเรียง + ยอดรวมไฮไลต์",
       "b3": "✓ แก้ไขใน Excel ต่อได้ — เพิ่ม Margin, ส่วนลด, VAT, แทรกโลโก้บริษัท เปลี่ยนเป็นใบเสนอราคาได้ทันที"
     }
   },
   "Features": {
-    "title": "ทุกอย่างที่คุณต้องการ คำนวณราคา CNC ครบในที่เดียว",
-    "subtitle": "ออกแบบมาเฉพาะสำหรับโรงงาน CNC ในไทย — ใช้ง่าย แม่นยำ บันทึกได้",
+    "title": "จากไฟล์ลูกค้า สู่รายการต้นทุนที่ Engineer ควบคุมได้",
+    "subtitle": "รวม Geometry, BOM, วัสดุ กระบวนการผลิต ราคา และ Excel ไว้ใน Workflow เดียว",
     "items": {
       "step": {
-        "title": "วิเคราะห์ไฟล์ STEP อัตโนมัติ",
-        "desc": "อัปโหลด .step / .stp ระบบใช้ OpenCASCADE คำนวณปริมาตร + Stock Size อัตโนมัติ ไม่ต้องวัดเอง"
+        "title": "Single STEP แม่นยำและปลอดภัย",
+        "desc": "OpenCASCADE อ่าน Volume และ Stock พร้อมตรวจว่า Stock ไม่เล็กกว่า Geometry ทุกแกน และป้องกันการนำ Assembly มาคิดรวมผิดชิ้น"
       },
       "pdfjpg": {
-        "title": "AI วิเคราะห์ PDF/JPG แบบงาน",
-        "desc": "อัปโหลดไฟล์แบบงานเป็น PDF/JPG/PNG ได้ทีละหลายไฟล์ AI ดึง Material, Stock Size, Coating, Tolerance, รูเจาะ ฯลฯ ออกมาให้"
+        "title": "XCAF Assembly + Multi-PDF/BOM",
+        "desc": "แยก Product, Component และ Occurrence จาก STEP Assembly พร้อมแนบ Drawing/BOM PDF ได้หลายไฟล์ ช่วยจับคู่ Part No. และรวม Product ซ้ำให้เหลือหนึ่งแถวต่อ STEP Product"
       },
       "calc": {
         "title": "คำนวณราคาอัตโนมัติ",
-        "desc": "Material + CNC + Setup + Coating + Surface + Wire Cut คำนวณตามสูตรของบริษัทคุณ พร้อม Precision Base 1-20 ระดับ"
+        "desc": "Material + CNC + Setup + Precision + Coating + Surface + Wire Cut / EDM คำนวณจากฐานข้อมูลและสูตรของโรงงาน พร้อมแก้ไขต่อรายการ"
       },
       "excel": {
         "title": "บันทึกลง Excel ทันที",
-        "desc": "ผลลัพธ์ทุกการคำนวณบันทึกลงไฟล์ Excel ของคุณ ในรูปแบบ Format สวยงามพร้อม sheet แยกตามวัน + ยอดรวมไฮไลต์"
+        "desc": "PDF/JPG และ Multi-Assembly ใช้หลักราคาเดียวกัน: CNC+Process รวม CNC สุทธิ, Setup และ Process ทั้งหมด พร้อมเขียน Process ที่รวมแล้วในหมายเหตุ"
       },
       "ai": {
-        "title": "Multi-AI Engine",
-        "desc": "Gemini เป็นหลัก + OpenRouter (Qwen, GLM, Claude, Llama) เป็น fallback อัตโนมัติเมื่อ quota เต็ม"
+        "title": "AI อ่านแบบและช่วยจับคู่ BOM",
+        "desc": "เลือก Gemini, OpenRouter หรือ OpenAI พร้อม Model และ API Key ของคุณเอง อ่าน Drawing/BOM และจับคู่วัสดุเกรดเดียวกัน ไม่เปลี่ยน Provider อัตโนมัติเมื่อผิดพลาด"
       },
       "chat": {
-        "title": "AI Chat ปรึกษาวัสดุ",
-        "desc": "สอบถาม Density, Spec วัสดุ, การชุบแข็ง, Coating, Tolerance, Welding และอื่นๆ — ตอบเร็วใน 2 วินาที"
+        "title": "Engineer Working Table",
+        "desc": "ค้นหาวัสดุ แก้ Stock/QTY เลือก Manufacture/Purchase/Ignore กรอกราคาซื้อ ปรับ Precision และ Process ได้ทีละรายการ"
       }
     }
   },
   "Pricing": {
     "title": "เลือกแพ็กเกจที่เหมาะกับคุณ",
-    "subtitle": "Free ใช้งานฟีเจอร์พื้นฐานได้ฟรีตลอด — แพ็กเกจจ่ายเงินเพิ่มฟีเจอร์ AI ขั้นสูง (PDF/JPG, Multi-AI, AI Chat) และไฟล์ไม่จำกัด",
-    "promoBadge": "🎉 โปรโมชั่นเปิดตัว — ลด 50% ทุกแพ็กเกจ",
+    "subtitle": "Free ทดลอง STEP ได้ 15 ไฟล์/เดือน จะทยอยใช้หรือใช้ครบในวันเดียวก็ได้ — แพ็กเกจจ่ายเงินเพิ่ม PDF/JPG, Multi-Assembly, Multi-STEP/PDF/BOM, AI ขั้นสูง และโควตาที่มากขึ้น",
+    "promoBadge": "🎉 โปรโมชั่นพิเศษ — ลดสูงสุด 70%",
     "originalPrice": "ราคาปกติ",
     "perDay": "ไฟล์/วัน",
     "unlimited": "ไม่จำกัด",
@@ -181,8 +182,8 @@
     },
     "tiers": {
       "free": {
-        "name": "Free",
-        "tagline": "ทดลองใช้งาน",
+        "name": "Free ตลอดชีพ",
+        "tagline": "ทดลอง STEP 15 ไฟล์ต่อเดือน",
         "cta": "เริ่มใช้ฟรี"
       },
       "monthly": {
@@ -209,22 +210,23 @@
       "subtitleAll": "ฟีเจอร์ที่ได้ทุกแพ็กเกจ (Free / Monthly / Yearly / Lifetime)",
       "subtitlePaid": "ฟีเจอร์เฉพาะแพ็กเกจจ่ายเงิน (Monthly / Yearly / Lifetime เท่านั้น)",
       "step": "📐 อัปโหลด STEP วิเคราะห์ปริมาตร + Stock Size อัตโนมัติ",
+      "assembly": "🧩 Multi-Assembly: เลือก Part/Assembly STEP และ Drawing/BOM PDF ได้หลายไฟล์",
       "pdfjpg": "🖼️ อัปโหลด PDF/JPG ให้ AI วิเคราะห์แบบงาน (Multi-file)",
       "ai": "🤖 AI ดึงข้อมูล Material, Stock, Coating, Tolerance, รูเจาะ",
       "calc": "💰 คำนวณราคาอัตโนมัติ Material + CNC + Setup + Coating",
       "matdb": "📊 ฐานข้อมูลวัสดุ 100+ รายการ พร้อม Density และราคา",
       "excel": "📑 บันทึกผลลัพธ์ลง Excel อัตโนมัติพร้อม Format สวยงาม",
-      "process": "🎨 Coating + Surface + Wire Cut ตั้งราคาเอง เลือกได้",
+      "process": "🎨 Coating + Surface + Wire Cut / EDM ตั้งราคาเอง เลือกได้",
       "multiai": "🧠 Multi-AI Engine: Gemini + OpenRouter (5 โมเดล)",
       "chat": "💬 AI Chat ปรึกษาวัสดุ Spec/Density/Hardening ฯลฯ",
-      "precision": "🔧 Precision Base 1-20 ระดับ ปรับ multiplier ได้",
+      "precision": "🔧 Precision เริ่ม ×1.0 และปรับเพิ่มได้ถึง ×3.5 ต่อรายการ",
       "lang": "🌐 รองรับ TH/EN สลับภาษาได้",
       "zoom": "🔍 UI Zoom 50-200% ปรับขนาดแสดงผลได้",
       "support": "📞 Support ตลอดชีพ + อัปเกรดเวอร์ชั่นใหม่ฟรีตลอด"
     },
     "diff": {
       "title": "เปรียบเทียบแพ็กเกจ",
-      "filesPerDay": "จำนวนไฟล์/วัน",
+      "filesPerDay": "โควตาการใช้งาน",
       "desktop": "ติดตั้งบน Desktop (รัน Local)",
       "offline": "ใช้งานออฟไลน์ได้ (ไม่ต้องเชื่อมต่ออินเทอร์เน็ต)",
       "duration": "อายุการใช้งาน",

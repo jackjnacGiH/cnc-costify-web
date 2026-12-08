@@ -86,6 +86,7 @@ export function Navbar() {
     { href: `/${locale}`, label: t("home") },
     { href: `/${locale}/pricing`, label: t("pricing") },
     { href: `/${locale}/docs`, label: t("docs") },
+    { href: `/${locale}/tolerance`, label: t("tolerance") },
     { href: `/${locale}/download`, label: t("download") },
     { href: `/${locale}/contact`, label: t("contact") },
   ];

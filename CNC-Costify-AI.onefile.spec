@@ -39,6 +39,8 @@ a = Analysis(
         ('calibration_reference.json', '.'),
     ] + occ_datas,
     hiddenimports=occ_hidden_imports + [
+        'step_worker',
+        'step_geometry',
         'OCC.Core.BRepBuilderAPI',
         'OCC.Core.gp',
         'OCC.Core.Bnd',

@@ -1,11 +1,15 @@
 import { setRequestLocale } from "next-intl/server";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
+import Image from "next/image";
 import {
   Sparkles, ArrowRight, FileBox, ScanLine, Calculator, FileSpreadsheet,
   Brain, MessageSquare, Zap, Shield, CheckCircle2,
   Clock, Phone, AlertTriangle, Moon, Lock, TrendingDown,
   Rocket, Check, Database, Globe, BatteryCharging, Trophy,
+  Layers3, Files, ListChecks, Search, Ruler, Cylinder, GitMerge,
+  ShoppingCart, SlidersHorizontal, RotateCcw, TableProperties,
+  CircleDollarSign, Workflow, ClipboardCheck, ServerCog,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -53,6 +57,80 @@ function HomePageContent({ locale }: { locale: string }) {
     { key: "winMore",  icon: Trophy,           color: "from-rose-500 to-red-500" },
   ] as const;
 
+  const workflowCards = locale === "th"
+    ? [
+        {
+          number: "01", title: "Single STEP", icon: FileBox, image: "/cnc-current-v589.jpg",
+          desc: "อ่าน Geometry ของชิ้นงานเดี่ยว คำนวณ Volume, Stock Size และ Removal % ก่อนเลือกวัสดุและ Process",
+          tags: ["OpenCASCADE", "Box / Cylinder", "Containment Check"],
+        },
+        {
+          number: "02", title: "Multi-Assembly", icon: Layers3, image: "/guide/multi-assembly-v5100-original.png",
+          desc: "เลือกหลาย STEP และ PDF คู่กัน ยึด Geometry/จำนวนจาก STEP อ่าน Material และข้อกำหนดจาก Drawing พร้อมแจ้งให้ตรวจเมื่อข้อมูลยังไม่ครบ",
+          tags: ["STEP Quantity", "Bulk Type", "STEP EXACT"],
+        },
+        {
+          number: "03", title: "PDF / JPG", icon: ScanLine, image: "/guide/pdf-jpg-v5100-original.png",
+          desc: "อ่านแบบ PDF/JPG/PNG หลายไฟล์ มีรูปใต้ชื่อไฟล์และ Copy ภาพพร้อมใบราคาต่อแถว (ขึ้นกับแอปปลายทาง) หาก Error ลองใหม่เฉพาะไฟล์นั้นโดยคงผลสำเร็จเดิม",
+          tags: ["Drawing Sheet", "AI Extraction", "Editable Table"],
+        },
+      ]
+    : [
+        {
+          number: "01", title: "Single STEP", icon: FileBox, image: "/cnc-current-v589.jpg",
+          desc: "Read a single part's geometry, calculate volume, stock size, and removal before selecting materials and processes.",
+          tags: ["OpenCASCADE", "Box / Cylinder", "Containment Check"],
+        },
+        {
+          number: "02", title: "Multi-Assembly", icon: Layers3, image: "/guide/multi-assembly-v5100-original.png",
+          desc: "Pair multiple STEP and PDF files, retain STEP geometry/quantity, and read material or manufacturing controls from drawings while flagging incomplete data.",
+          tags: ["STEP Quantity", "Bulk Type", "STEP EXACT"],
+        },
+        {
+          number: "03", title: "PDF / JPG", icon: ScanLine, image: "/guide/pdf-jpg-v5100-original.png",
+          desc: "Read multiple PDF/JPG/PNG drawings with previews below filenames and per-row image-plus-quote Copy (destination-dependent). Explicitly retry an error without clearing successful results.",
+          tags: ["Drawing Sheet", "AI Extraction", "Editable Table"],
+        },
+      ];
+
+  const capabilityGroups = locale === "th"
+    ? [
+        {
+          title: "อ่านไฟล์และแยกโครงสร้าง", icon: Files, color: "blue",
+          items: ["STEP / STP ชิ้นงานเดี่ยว", "เลือก Part STEP หลายไฟล์พร้อมกัน", "XCAF Assembly หลายระดับ", "Product / Component / Occurrence", "จำนวน STEP เป็น Source of Truth", "รวม PDF/BOM ซ้ำไว้ใน STEP Product แถวเดียว", "PDF, JPG และ PNG", "แนบ Drawing/BOM PDF ได้หลายไฟล์", "จับคู่ STEP–PDF จากชื่อไฟล์ตรงกัน", "Drawing No. ว่าง ตรวจ Part Name/ชื่อไฟล์ที่ไม่กำกวม", "ใช้งาน STEP-only หรือ PDF-only ได้"],
+        },
+        {
+          title: "Geometry และ Stock ที่ปลอดภัย", icon: Ruler, color: "cyan",
+          items: ["คำนวณ Finished Volume จาก Geometry", "Stock Box และ Cylinder", "Stock ไม่เล็กกว่า Geometry ทุกแกน", "Containment Check หลังปัดขนาด", "ยืนยัน Cylinder จากผิวทรงกระบอก", "Removal % แยกจริงต่อ Part"],
+        },
+        {
+          title: "ตาราง Engineer และราคา", icon: TableProperties, color: "violet",
+          items: ["ค้นหาและเลือกวัสดุจากฐานข้อมูล", "แก้ Stock Size และ QTY ต่อรายการ", "เริ่มจากค่าวัสดุจริงและยังไม่รวม Setup", "คลิก Mat./ชิ้น หรือ CNC/ชิ้น เพื่อเพิ่ม/ถอดค่ากับแถวที่เลือก", "เปลี่ยน Manufacture / Purchase / Ignore หลายแถวพร้อมกัน", "ดึงรหัส MISUMI จากชื่อ Assembly/STEP อัตโนมัติ", "ส่งออก Purchase ที่เลือกทั้งหมดเป็น CSV เทียบราคา MISUMI", "นำเข้าใบเสนอราคา MISUMI PDF และไฟล์ราคา", "รหัสแบบไม่คลุมเครือ + Exact QTY", "ราคา Purchase กรอกเองได้", "Precision คำนวณราคาใหม่", "Coating / Surface / Wire Cut / EDM", "แก้ราคาแล้วราคา/ชิ้นและยอดรวมอัปเดตทันที", "Filter และเลือกแถวที่ต้องการ"],
+        },
+        {
+          title: "AI, Workflow และผลลัพธ์", icon: Brain, color: "emerald",
+          items: ["AI อ่าน Drawing และ BOM ทีละ Part", "AI เติม Material และ Precision ในแถวเดิม", "MATERIAL/Mat’ ชัดเจนเป็นหลักของวัสดุ", "Aluminium5083 จับคู่ A5083 ที่มีใน Settings", "ไม่พบวัสดุ แจ้งให้เลือกเอง ไม่แทนด้วยเกรดอื่น", "สรุป Tolerance / GD&T / Fit / Datum", "ยึด STEP Finished Geometry/จำนวน และตรวจ Drawing Stock", "AI ช่วยจับคู่ Part ที่ชื่อไม่ตรง", "ขั้นตอน 4 สีเทาหลังมีคำขอ AI สำเร็จจริง", "PDF/JPG มีภาพใต้ชื่อไฟล์และ Copy ต่อรายการ", "กู้คืนงานล่าสุด / เคลียร์โปรเจกต์", "Excel ใช้ราคาสุทธิเดียวกับหน้าจอ พร้อม CNC+Process และหมายเหตุ Process", "AI Chat ด้านวัสดุและงานผลิต", "ใช้ Provider/Model และ API Key ที่บันทึกไว้ ไม่สลับบริการเอง"],
+        },
+      ]
+    : [
+        {
+          title: "File intelligence and structure", icon: Files, color: "blue",
+          items: ["Single-part STEP / STP", "Select multiple Part STEP files", "Multi-level XCAF assemblies", "Product / component / occurrence", "STEP quantity as source of truth", "Consolidate duplicate PDF/BOM references into one STEP row", "PDF, JPG, and PNG", "Multiple Drawing/BOM PDFs", "Exact STEP–PDF filename pairing", "Blank Drawing No. checks unambiguous Part Name/filename", "STEP-only or PDF-only workflows"],
+        },
+        {
+          title: "Safe geometry and stock", icon: Ruler, color: "cyan",
+          items: ["Finished volume from geometry", "Box and cylindrical stock", "Stock never smaller on any axis", "Containment check after rounding", "Cylinder confirmed by cylindrical surfaces", "Per-part removal percentage"],
+        },
+        {
+          title: "Engineer table and pricing", icon: TableProperties, color: "violet",
+          items: ["Searchable material database", "Editable stock and quantity per row", "Actual material first with Setup excluded", "Click Mat./Ea. or CNC/Ea. to apply or remove options for selected rows", "Bulk-change Manufacture / Purchase / Ignore for selected rows", "Extract MISUMI codes from Assembly/STEP names", "Export every selected Purchase row as MISUMI quote CSV", "Import official MISUMI PDF and spreadsheet quotes", "Unambiguous code + exact QTY", "Manual purchased-part pricing", "Precision-aware recalculation", "Coating / Surface / Wire Cut / EDM", "Price edits refresh unit and selected totals immediately", "Filters and row selection"],
+        },
+        {
+          title: "AI, workflow, and output", icon: Brain, color: "emerald",
+          items: ["AI reads each Part drawing and BOM", "AI fills Material and Precision in existing rows", "Explicit MATERIAL/Mat’ is authoritative", "Aluminium5083 matches A5083 in Settings", "Unresolved material prompts selection, not another alloy", "Captures tolerance / GD&T / fit / datum evidence", "STEP finished geometry/quantity with validated Drawing Stock", "AI-assisted matching for inconsistent names", "Step 4 is gray after a real AI request succeeds", "PDF/JPG previews below filenames and per-row Copy", "Recover latest work / clear project", "Excel uses the same final price shown on screen with CNC+Process and included-process notes", "Material and manufacturing AI Chat", "Uses your saved provider/model and key; no automatic switch"],
+        },
+      ];
+
   return (
     <>
       <Navbar />
@@ -92,12 +170,12 @@ function HomePageContent({ locale }: { locale: string }) {
                   href={`/${locale}/download`}
                   className="flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-7 py-4 text-lg font-bold text-slate-800 shadow-sm transition hover:border-blue-400 hover:text-blue-700 hover:shadow-md"
                 >
-                  {locale === "th" ? "ดาวน์โหลด V5.14" : "Download V5.14"}
+                  {locale === "th" ? "ดาวน์โหลด V6.02" : "Download V6.02"}
                 </Link>
               </div>
 
               <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm font-semibold text-slate-600 lg:justify-start">
-                {[locale === "th" ? "ทดลองใช้ฟรี 3 ไฟล์/วัน" : "3 free files/day", locale === "th" ? "ไม่ผูกบัตรเครดิต" : "No credit card", "Windows 10 / 11"].map((item) => (
+                {[locale === "th" ? "ทดลอง STEP ฟรี 15 ไฟล์/เดือน" : "15 STEP files/month free", locale === "th" ? "ใช้วันเดียวครบ 15 ไฟล์ก็ได้" : "Use all 15 files in one day", "Windows 10 / 11"].map((item) => (
                   <span key={item} className="inline-flex items-center gap-1.5">
                     <CheckCircle2 size={16} className="text-emerald-400" aria-hidden="true" />
                     {item}
@@ -176,10 +254,10 @@ function HomePageContent({ locale }: { locale: string }) {
           <div className="site-surface mx-auto mt-16 max-w-5xl rounded-2xl p-3 backdrop-blur-xl md:p-4">
             <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
               {[
-                { icon: FileBox, th: "ใส่ไฟล์ STEP / PDF", en: "Drop STEP / PDF" },
-                { icon: Brain, th: "AI อ่านแบบ", en: "AI reads drawing" },
-                { icon: Calculator, th: "คำนวณต้นทุน", en: "Calculate cost" },
-                { icon: FileSpreadsheet, th: "ส่งออกใบเสนอราคา", en: "Export quote" },
+                { icon: Files, th: "โหลด STEP / Assembly / PDF", en: "Load STEP / Assembly / PDF" },
+                { icon: GitMerge, th: "แยก Part + จับคู่ BOM", en: "Extract parts + match BOM" },
+                { icon: ClipboardCheck, th: "Engineer ตรวจและปรับ", en: "Engineer reviews and edits" },
+                { icon: FileSpreadsheet, th: "คำนวณ + Export Excel", en: "Calculate + export Excel" },
               ].map(({ icon: Icon, th, en }, index) => (
                 <div
                   key={en}
@@ -211,13 +289,54 @@ function HomePageContent({ locale }: { locale: string }) {
           <div className="mx-auto mt-5 grid max-w-3xl grid-cols-3 gap-3 md:gap-5">
             {[
               { value: "100+", label: t("stats.materials") },
-              { value: t("stats.speedValue"), label: t("stats.speed") },
-              { value: "13", label: locale === "th" ? "ฟีเจอร์ AI" : "AI Features" },
+              { value: "3", label: locale === "th" ? "Workflow หลัก" : "Core workflows" },
+              { value: "30+", label: locale === "th" ? "ความสามารถใช้งาน" : "Practical capabilities" },
             ].map((s, i) => (
               <div key={i} className="rounded-xl border border-slate-200 bg-white/80 p-3 text-center shadow-sm backdrop-blur md:p-4">
                 <div className="site-hero-highlight text-2xl font-black md:text-3xl">{s.value}</div>
                 <div className="mt-1 text-xs text-slate-500 md:text-sm">{s.label}</div>
               </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Three complete workflows */}
+      <section className="border-y border-blue-100 bg-gradient-to-b from-white via-blue-50/40 to-violet-50/40 py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto mb-12 max-w-3xl text-center">
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-100 px-4 py-1.5 text-sm font-bold text-blue-700">
+              <Workflow size={16} />
+              {locale === "th" ? "เลือก Workflow ให้ตรงกับไฟล์ที่ได้รับ" : "Choose the workflow that matches your files"}
+            </div>
+            <h2 className="mb-4 text-3xl font-black tracking-tight text-slate-900 md:text-5xl">
+              {locale === "th" ? "ไฟล์เดียว งานประกอบ หรือ Drawing ทั้งชุด ก็เริ่มทำราคาได้" : "Quote one part, an assembly, or a full drawing package"}
+            </h2>
+            <p className="text-lg leading-relaxed text-slate-600">
+              {locale === "th"
+                ? "ไม่บังคับว่าต้องมีไฟล์ครบทุกชนิด ระบบแยกเส้นทางทำงานให้เหมาะกับข้อมูลที่ลูกค้าส่งมา"
+                : "You do not need every file type. Each workflow adapts to the information your customer provides."}
+            </p>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-3">
+            {workflowCards.map(({ number, title, icon: Icon, image, desc, tags }) => (
+              <article key={title} className="group overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-900/5 transition hover:-translate-y-1 hover:border-blue-300 hover:shadow-2xl">
+                <div className="relative aspect-[16/9] overflow-hidden border-b border-slate-200 bg-slate-100">
+                  <Image src={image} alt={`${title} CNC Costify AI — ${locale === "th" ? "ภาพอ้างอิงรุ่นก่อน" : "versioned application screenshot"}`} fill sizes="(max-width: 1024px) 100vw, 33vw" className="object-cover object-top transition duration-500 group-hover:scale-[1.02]" />
+                  <span className="absolute left-4 top-4 rounded-full bg-slate-950/85 px-3 py-1 text-xs font-black tracking-widest text-white backdrop-blur">{number}</span>
+                </div>
+                <div className="p-6">
+                  <div className="mb-3 flex items-center gap-3">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-violet-600 text-white shadow-lg"><Icon size={20} /></span>
+                    <h3 className="text-2xl font-black text-slate-900">{title}</h3>
+                  </div>
+                  <p className="min-h-20 text-sm leading-relaxed text-slate-600">{desc}</p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {tags.map((tag) => <span key={tag} className="rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700">{tag}</span>)}
+                  </div>
+                </div>
+              </article>
             ))}
           </div>
         </div>
@@ -270,11 +389,12 @@ function HomePageContent({ locale }: { locale: string }) {
               {tPrev("title")}
             </h2>
             <p className="text-lg text-slate-600 max-w-2xl mx-auto">{tPrev("subtitle")}</p>
+            <p className="mt-3 text-sm text-slate-500">{locale === "th" ? "ภาพอ้างอิง V5.89/V5.64 ใช้ประกอบการทำงาน ข้อความอธิบาย V6.02; บางตำแหน่งปุ่มและหน้าตาอาจต่างจากรุ่นที่ติดตั้ง" : "V5.89/V5.64 reference illustrations explain the workflow; text describes V6.02. Some controls differ from the installed version."}</p>
           </div>
 
           <div className="space-y-20 md:space-y-28">
             <SpotlightRow
-              imgSrc="/screenshots/main-step.png"
+              imgSrc="/cnc-current-v589.jpg"
               imgAlt="CNC Costify AI — Main / STEP volume calculator"
               imgSide="left"
               accent="blue"
@@ -284,24 +404,48 @@ function HomePageContent({ locale }: { locale: string }) {
               bullets={[tPrev("spot1.b1"), tPrev("spot1.b2"), tPrev("spot1.b3")]}
             />
             <SpotlightRow
-              imgSrc="/screenshots/pdf-batch.png"
-              imgAlt="CNC Costify AI — PDF/JPG batch AI analysis"
+              imgSrc="/guide/multi-assembly-v5100-original.png"
+              imgAlt="CNC Costify AI — Multi-Assembly engineer working table"
               imgSide="right"
               accent="purple"
+              badge="XCAF ASSEMBLY + BOM"
+              title={locale === "th" ? "แยก Assembly และจับคู่หลาย PDF เป็นรายการพร้อมทำราคา" : "Extract assemblies and match multiple PDFs into quote-ready rows"}
+              desc={locale === "th" ? "อ่านโครงสร้าง Product/Component/Occurrence และจำนวนจริงจาก STEP แล้วรวม Drawing Sheet และ BOM หลาย PDF เข้าตารางเดียวโดยไม่ให้ PDF หรือ AI เขียนทับจำนวน STEP" : "Read Product/Component/Occurrence structure and actual quantities from STEP, then combine multiple drawing sheets and BOM PDFs without letting PDF or AI overwrite STEP quantities."}
+              bullets={locale === "th"
+                ? ["จำนวน STEP เป็น Source of Truth พร้อมแจ้งความต่างจาก PDF/BOM", "รวมข้อมูลซ้ำของ Product ID เดียวกันเป็นหนึ่งแถวและเก็บหน้า PDF; ชื่อซ้ำแต่คนละ ID ไม่รวม", "จับคู่ Part No. อัตโนมัติ พร้อม Review รายการไม่แน่ใจ"]
+                : ["STEP quantity is authoritative with visible PDF/BOM differences", "References to the same Product ID consolidate with PDF evidence; identical names with different IDs never merge", "Automatic part-number matching with Review for uncertain rows"]}
+            />
+            <SpotlightRow
+              imgSrc="/guide/pdf-jpg-v5100-original.png"
+              imgAlt="CNC Costify AI V5.64 — reference PDF/JPG AI analysis"
+              imgSide="left"
+              accent="blue"
               badge={tPrev("spot2.badge")}
               title={tPrev("spot2.title")}
               desc={tPrev("spot2.desc")}
               bullets={[tPrev("spot2.b1"), tPrev("spot2.b2"), tPrev("spot2.b3")]}
             />
             <SpotlightRow
-              imgSrc="/screenshots/settings.png"
-              imgAlt="CNC Costify AI — Settings / pricing customization"
-              imgSide="left"
+              imgSrc="/settings-cnc-method-v589.jpg"
+              imgAlt="CNC Costify AI — CNC calculation settings with hourly rate and Rough / Finish parameters"
+              imgSide="right"
               accent="amber"
               badge={tPrev("spot3.badge")}
               title={tPrev("spot3.title")}
               desc={tPrev("spot3.desc")}
               bullets={[tPrev("spot3.b1"), tPrev("spot3.b2"), tPrev("spot3.b3")]}
+            />
+            <SpotlightRow
+              imgSrc="/screenshots/tolerance-v564.png"
+              imgAlt="CNC Costify AI V5.64 — reference Tolerance Desk H7 g6"
+              imgSide="left"
+              accent="purple"
+              badge="TOLERANCE DESK"
+              title={locale === "th" ? "เปิด H7/g6 และตารางมาตรฐานจากหน้าโปรแกรมได้ทันที" : "Open H7/g6 and engineering reference tables inside the app"}
+              desc={locale === "th" ? "รวม 15 เครื่องมือใน 6 หมวด ตั้งแต่ ISO 286, ISO 2768, IT Grade, เกลียว, GD&T, Surface Finish, วัสดุ, Bolt/Nut, Key และ Taper" : "Fifteen tools across six categories covering ISO 286, ISO 2768, IT grades, threads, GD&T, surface finish, materials, bolts, nuts, keys, and tapers."}
+              bullets={locale === "th"
+                ? ["เลือก H7 และคู่เพลาจาก Dropdown หรือ Preset", "แสดงขนาดต่ำสุด–สูงสุดและช่วงช่องว่างทันที", "ค้นหาตารางด้วยคำว่า H7, Ra, เกลียว, โบลต์ หรือลิ่ม"]
+                : ["Choose H7 and shaft zones from dropdowns or presets", "See size limits and clearance range immediately", "Search by H7, Ra, thread, bolt, key, or taper"]}
             />
             <SpotlightRow
               imgSrc="/screenshots/ai-chat.png"
@@ -314,8 +458,8 @@ function HomePageContent({ locale }: { locale: string }) {
               bullets={[tPrev("spot4.b1"), tPrev("spot4.b2"), tPrev("spot4.b3")]}
             />
             <SpotlightRow
-              imgSrc="/screenshots/excel-export.png"
-              imgAlt="CNC Costify AI — Excel export with multi-sheet quotes"
+              imgSrc="/excel-pdf-current-v589.jpg"
+              imgAlt="CNC Costify AI — PDF/JPG Excel export with drawing thumbnails and item prices"
               imgSide="left"
               accent="blue"
               badge={tPrev("spot5.badge")}
@@ -323,6 +467,58 @@ function HomePageContent({ locale }: { locale: string }) {
               desc={tPrev("spot5.desc")}
               bullets={[tPrev("spot5.b1"), tPrev("spot5.b2"), tPrev("spot5.b3")]}
             />
+          </div>
+        </div>
+      </section>
+
+      {/* Capability inventory */}
+      <section className="border-y border-slate-200 bg-white py-20 text-slate-900">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mb-12 grid items-end gap-6 lg:grid-cols-[1fr_auto]">
+            <div className="max-w-4xl">
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-4 py-1.5 text-sm font-bold text-violet-700">
+                <Sparkles size={16} /> CNC Costify AI V6.02
+              </div>
+              <h2 className="text-3xl font-black tracking-tight text-slate-900 md:text-5xl">
+                {locale === "th" ? "ฟังก์ชันย่อยครบ ตั้งแต่รับไฟล์จนถึงส่งราคา" : "Practical features from file intake to final quotation"}
+              </h2>
+              <p className="mt-4 max-w-3xl text-lg leading-relaxed text-slate-600">
+                {locale === "th"
+                  ? "STEP เป็น Source of Truth สำหรับ Geometry และจำนวน ส่วน AI ช่วยเติมข้อมูลจากแบบ โดย Engineer ยังคงตรวจและอนุมัติก่อนคำนวณ"
+                  : "STEP is the source of truth for geometry and quantity. AI enriches drawing data while engineers review and approve before calculation."}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-center">
+              <div className="rounded-2xl border border-cyan-200 bg-cyan-50 px-5 py-4 shadow-sm"><strong className="block text-3xl text-cyan-700">30+</strong><span className="text-xs text-slate-500">{locale === "th" ? "ความสามารถ" : "capabilities"}</span></div>
+              <div className="rounded-2xl border border-violet-200 bg-violet-50 px-5 py-4 shadow-sm"><strong className="block text-3xl text-violet-700">3</strong><span className="text-xs text-slate-500">Workflow</span></div>
+            </div>
+          </div>
+
+          <div className="grid gap-5 md:grid-cols-2">
+            {capabilityGroups.map(({ title, icon: Icon, color, items }) => {
+              const colorClass = {
+                blue: "from-blue-500 to-indigo-500 border-blue-200",
+                cyan: "from-cyan-500 to-blue-500 border-cyan-200",
+                violet: "from-violet-500 to-fuchsia-500 border-violet-200",
+                emerald: "from-emerald-500 to-teal-500 border-emerald-200",
+              }[color] ?? "from-blue-500 to-violet-500 border-slate-200";
+              return (
+                <article key={title} className={`rounded-3xl border bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:shadow-xl ${colorClass.split(" ").slice(-1)[0]}`}>
+                  <div className="mb-5 flex items-center gap-3">
+                    <span className={`flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br ${colorClass.split(" ").slice(0, 2).join(" ")} text-white shadow-lg`}><Icon size={22} /></span>
+                    <h3 className="text-xl font-black text-slate-900 md:text-2xl">{title}</h3>
+                  </div>
+                  <div className="grid gap-x-5 gap-y-3 sm:grid-cols-2">
+                    {items.map((item) => (
+                      <div key={item} className="flex items-start gap-2 text-sm leading-relaxed text-slate-600">
+                        <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-500" />
+                        <span>{item}</span>
+                      </div>
+                    ))}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -440,10 +636,10 @@ function HomePageContent({ locale }: { locale: string }) {
                 <Shield size={26} className="text-blue-600" />
               </div>
               <h3 className="font-black text-lg text-slate-900 mb-2">
-                {locale === "th" ? "ปลอดภัย เชื่อถือได้" : "Safe & Trusted"}
+                {locale === "th" ? "STEP วิเคราะห์ภายในเครื่อง" : "Local STEP analysis"}
               </h3>
               <p className="text-sm text-slate-600">
-                {locale === "th" ? "ข้อมูลของคุณเก็บบนเซิร์ฟเวอร์ที่ปลอดภัย รหัสผ่านเข้ารหัส และมีระบบ License Key" : "Your data on secure servers, encrypted passwords, license-key protected"}
+                {locale === "th" ? "Geometry และสูตรคำนวณหลักทำงานในเครื่อง เอกสารจะส่งออกเฉพาะเมื่อผู้ใช้กดเรียก AI" : "Geometry and core pricing formulas run locally. Documents are sent only when the user invokes AI."}
               </p>
             </div>
             <div>
@@ -451,10 +647,10 @@ function HomePageContent({ locale }: { locale: string }) {
                 <CheckCircle2 size={26} className="text-emerald-600" />
               </div>
               <h3 className="font-black text-lg text-slate-900 mb-2">
-                {locale === "th" ? "อัปเกรดฟรีตลอดชีพ" : "Free Lifetime Upgrades"}
+                {locale === "th" ? "สูตรและฐานข้อมูลเป็นของโรงงานคุณ" : "Your shop, your pricing rules"}
               </h3>
               <p className="text-sm text-slate-600">
-                {locale === "th" ? "ทุกแพ็กเกจได้รับการอัปเดตเวอร์ชั่นใหม่ฟรี ไม่มีค่าใช้จ่ายเพิ่ม" : "Every plan gets free version upgrades — no extra charges"}
+                {locale === "th" ? "แก้ราคาวัสดุ CNC, Setup, Precision, Coating, Surface และ Wire Cut / EDM พร้อม Backup/Restore ได้" : "Edit material, CNC, setup, precision, coating, surface, and Wire Cut / EDM rates with backup/restore."}
               </p>
             </div>
             <div>
@@ -462,10 +658,10 @@ function HomePageContent({ locale }: { locale: string }) {
                 <Brain size={26} className="text-purple-600" />
               </div>
               <h3 className="font-black text-lg text-slate-900 mb-2">
-                {locale === "th" ? "AI ทำงานทุกที่" : "AI Everywhere"}
+                {locale === "th" ? "AI เป็นผู้ช่วย ไม่บังคับใช้" : "AI assistance is optional"}
               </h3>
               <p className="text-sm text-slate-600">
-                {locale === "th" ? "Gemini + OpenRouter (Qwen, GLM, Claude, Llama) สลับใช้อัตโนมัติเมื่อ quota เต็ม" : "Gemini + OpenRouter (Qwen, GLM, Claude, Llama) auto-fallback"}
+                {locale === "th" ? "ใช้ Gemini, OpenRouter หรือ OpenAI ด้วย API Key ของผู้ใช้ ส่วน Engineer เป็นผู้ยืนยันข้อมูลสุดท้าย" : "Use Gemini, OpenRouter, or OpenAI with your own API key. Engineers approve the final data."}
               </p>
             </div>
           </div>
@@ -519,7 +715,7 @@ function SpotlightRow({
             <div className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
           </div>
           <div className="flex-1 text-center text-[10px] text-slate-400 font-mono tracking-tight truncate">
-            CNC Costify AI V5.14
+            CNC Costify AI V6.02
           </div>
         </div>
         {/*
@@ -535,7 +731,7 @@ function SpotlightRow({
               {badge}
             </div>
             <div className="text-slate-400 text-sm">
-              CNC Costify AI V5.14
+              CNC Costify AI V6.02
             </div>
           </div>
           {/* Image layer (covers placeholder when present) */}

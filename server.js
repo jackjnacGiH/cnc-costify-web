@@ -7,10 +7,37 @@ const axios = require('axios');
 const { spawn } = require('child_process');
 const net = require('net');
 const http = require('http');
+const { isTrustedLocalRequest } = require('./lib/localRequestSecurity');
+const { configuredKeys, createProviderSnapshot, normalizeFinishReason, safeProviderFailure } = require('./lib/aiProviderRouting');
 const licenseManager = require(path.join(__dirname, 'electron', 'licenseManager.js'));
+const { parseMisumiQuoteBuffer } = require(path.join(__dirname, 'lib', 'misumiQuoteConnector.js'));
+const {
+    appendMainExcelRow,
+    MAIN_EXCEL_IMAGE_MAX_DISPLAY_PX,
+    MAIN_EXCEL_IMAGE_ROW_HEIGHT,
+    MAIN_EXCEL_IMAGE_COLUMN_WIDTH,
+    placeNewExcelWorksheetFirst,
+    resolveMainExcelSessionSheet,
+    serializeExcelFileWrite,
+    writeExcelWorkbookSafely
+} = require(path.join(__dirname, 'lib', 'mainExcelExport.js'));
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+
+// Serialize every Excel mutation by normalized target path. Without this queue,
+// two Electron windows can read the same workbook snapshot and the last writer
+// silently discards the sheet created by the other request.
+function serializeExcelWrite(handler) {
+    return async (req, res, next) => {
+        const filePath = req.body && req.body.filePath;
+        if (!filePath || typeof filePath !== 'string') {
+            return handler(req, res, next);
+        }
+
+        return serializeExcelFileWrite(filePath, () => handler(req, res, next));
+    };
+}
 
 // --- AI Provider Config (persistent) ---
 // Pick the first writable config location. Prefer LOCALAPPDATA (per-user, always writable)
@@ -26,10 +53,25 @@ function _pickConfigPath() {
         .filter(Boolean)
         .map(p => path.join(p, 'CNC Costify AI', 'config', 'api_config.json'));
 
-    // Prefer existing config (if any) — don't fragment user data across locations
+    // Prefer an existing config that actually contains an AI key. Older builds
+    // stored the config in ProgramData, while newer builds prefer LocalAppData.
+    // A blank LocalAppData file must not shadow the user's configured legacy file.
+    const readableExisting = [];
     for (const p of candidates) {
-        try { if (fs.existsSync(p)) return p; } catch (_) {}
+        try {
+            if (!fs.existsSync(p)) continue;
+            const cfg = JSON.parse(fs.readFileSync(p, 'utf8'));
+            readableExisting.push(p);
+            const geminiKeys = Array.isArray(cfg?.gemini?.api_keys)
+                ? cfg.gemini.api_keys.some(k => String(k || '').trim())
+                : !!String(cfg?.gemini?.api_key || '').trim();
+            const hasProviderKey = geminiKeys
+                || !!String(cfg?.openrouter?.api_key || '').trim()
+                || !!String(cfg?.openai?.api_key || '').trim();
+            if (hasProviderKey) return p;
+        } catch (_) {}
     }
+    if (readableExisting.length > 0) return readableExisting[0];
     // No existing config → pick first writable location
     for (const p of candidates) {
         try {
@@ -92,6 +134,7 @@ function maskKey(k) {
     if (s.length <= 8) return '****';
     return s.slice(0, 4) + '...' + s.slice(-4);
 }
+const AI_PROVIDER_FROM_ENV = process.env.AI_PROVIDER || '';
 let AI_CONFIG = loadAiConfig();
 // Patch process.env from config for runtime use
 process.env.AI_PROVIDER = AI_CONFIG.provider || process.env.AI_PROVIDER || 'gemini';
@@ -108,6 +151,11 @@ const MODEL_PRICING = {
     'anthropic/claude-3.5-sonnet':                   { in: 3.00, out: 15.00 },
     'google/gemini-2.0-flash-exp:free':              { in: 0.00, out: 0.00 },
     'meta-llama/llama-3.2-90b-vision-instruct:free': { in: 0.00, out: 0.00 },
+    'openai/gpt-4o-mini':                            { in: 0.15, out: 0.60 },
+    'openai/gpt-4o':                                 { in: 2.50, out: 10.00 },
+    // OpenAI direct
+    'gpt-4o-mini':                                   { in: 0.15, out: 0.60 },
+    'gpt-4o':                                        { in: 2.50, out: 10.00 },
     // Gemini API direct
     'gemini-2.5-flash':       { in: 0.30,  out: 2.50 },
     'gemini-2.0-flash-exp':   { in: 0.00,  out: 0.00 },  // preview/free
@@ -144,11 +192,17 @@ async function _injectCostMetadata(responseData, modelId) {
     const u  = responseData.usage || {};
     const tokensIn  = um.promptTokenCount     ?? u.prompt_tokens     ?? 0;
     const tokensOut = um.candidatesTokenCount ?? u.completion_tokens ?? 0;
-    // 2. Look up pricing
+    // 2. Prefer the provider-reported cost when available (OpenRouter returns
+    // usage.cost for non-streaming responses). Otherwise calculate an estimate.
+    const providerCostUsd = Number(u.cost);
     const pricing = MODEL_PRICING[modelId];
     if (!pricing) console.warn(`[cost] model "${modelId}" not in MODEL_PRICING — using fallback pricing`);
     const p = pricing || FALLBACK_PRICING;
-    const costUsd = (tokensIn * p.in + tokensOut * p.out) / 1e6;
+    const hasProviderCost = u.cost !== null && u.cost !== undefined && u.cost !== ''
+        && Number.isFinite(providerCostUsd) && providerCostUsd >= 0;
+    const costUsd = hasProviderCost
+        ? providerCostUsd
+        : (tokensIn * p.in + tokensOut * p.out) / 1e6;
     // 3. Convert USD → THB
     const fxRate = await _getUsdToThbRate();
     const costThb = costUsd * fxRate;
@@ -158,7 +212,9 @@ async function _injectCostMetadata(responseData, modelId) {
         _tokensOut: tokensOut,
         _costUsd: costUsd,
         _costThb: costThb,
-        _fxRate: fxRate
+        _fxRate: fxRate,
+        _costSource: hasProviderCost ? 'provider' : 'estimated',
+        _pricingKnown: hasProviderCost || !!pricing
     };
 }
 
@@ -167,51 +223,79 @@ let _geminiKeyIndex = 0;
 
 /** Return all configured Gemini API keys as an array (dedup, non-empty). */
 function getGeminiKeys() {
-    const cfg = AI_CONFIG.gemini || {};
-    // api_keys array takes priority over legacy api_key string
-    const arr = Array.isArray(cfg.api_keys) ? cfg.api_keys.filter(k => k && k.trim()) : [];
-    if (arr.length > 0) return arr;
-    const single = (cfg.api_key || '').trim()
-        || (process.env.GOOGLE_API_KEY || '').trim()
-        || (process.env.GEMINI_API_KEY || '').trim();
-    return single ? [single] : [];
+    return configuredKeys(AI_CONFIG, 'gemini', process.env);
 }
 
-/** Call Gemini vision API, rotating through all configured keys on 429/403. */
-async function callGeminiWithRotation(payload, modelName) {
-    const keys = getGeminiKeys();
+/** Apply latency-conscious analysis defaults only when the caller did not
+ * supply thinking controls. Assembly's explicit controls and chat stay intact.
+ * GenerateContent uses thinkingLevel for Gemini 3 and thinkingBudget for 2.5;
+ * sending both fields together is rejected by Google.
+ */
+function withGeminiAnalysisThinkingDefaults(payload, modelName) {
+    if (payload?.generationConfig?.thinkingConfig != null) return payload;
+    const model = String(modelName || '').replace(/^models\//i, '');
+    // Specialized image/audio generation models do not share every text
+    // model's supported thinking level (for example, some image models lack low).
+    if (/(?:image|audio|tts)/i.test(model)) return payload;
+    let thinkingConfig;
+    if (/^gemini-3(?:\.|-|$)/i.test(model)) thinkingConfig = { thinkingLevel: 'low' };
+    else if (/^gemini-2\.5-(?:pro|flash)(?:-|$)/i.test(model)) thinkingConfig = { thinkingBudget: 1024 };
+    if (!thinkingConfig) return payload;
+    return { ...payload, generationConfig: { ...(payload?.generationConfig || {}), thinkingConfig } };
+}
+
+/** Call Gemini vision API, rotating through all configured keys on retryable/key-specific failures. */
+async function callGeminiWithRotation(payload, modelName, requestKeys, timeoutMs = 180000) {
+    const keys = requestKeys ? [...requestKeys] : getGeminiKeys();
     if (keys.length === 0) {
         const err = new Error('No Gemini API key configured');
         err.code = 'NO_KEYS';
         throw err;
     }
     let lastErr = null;
+    const startIndex = _geminiKeyIndex % keys.length;
+    _geminiKeyIndex = (startIndex + 1) % keys.length;
+    const supportsThinkingConfig = /^gemini-(?:2\.5|3(?:\.|-|$))/i.test(String(modelName || ''));
+    const generationConfig = payload?.generationConfig ? { ...payload.generationConfig } : undefined;
+    if (generationConfig && !supportsThinkingConfig) delete generationConfig.thinkingConfig;
+    const modelPayload = generationConfig ? { ...payload, generationConfig } : payload;
     for (let attempt = 0; attempt < keys.length; attempt++) {
-        const idx = (_geminiKeyIndex + attempt) % keys.length;
+        const idx = (startIndex + attempt) % keys.length;
         const key = keys[idx];
         try {
             const resp = await axios.post(
                 `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${key}`,
-                payload,
-                { headers: { 'Content-Type': 'application/json' }, maxBodyLength: Infinity }
+                modelPayload,
+                { headers: { 'Content-Type': 'application/json' }, maxBodyLength: Infinity, timeout: timeoutMs }
             );
-            _geminiKeyIndex = idx; // remember last-successful key
             console.log(`[aey-analyze] Gemini OK key ${idx + 1}/${keys.length}`);
-            return resp.data;
+            return {
+                ...resp.data,
+                _provider: 'gemini',
+                _model: modelName,
+                _keyMasked: maskKey(key),
+                _keyIndex: idx + 1,
+                _keyCount: keys.length,
+                _keyType: 'own'
+            };
         } catch (err) {
             const status = err?.response?.status;
             const errMsg = String(err?.response?.data?.error?.message || err?.message || '');
-            // Rotate to next key on ANY retryable API-level error when we have more keys:
-            // 429 = quota exceeded, 403 = key invalid/revoked
+            // Rotate to the next key for transient failures or failures that are
+            // specific to the current credential. Do not rotate a malformed
+            // HTTP 400 payload because every configured key would fail it.
+            // 401/403 = key invalid/revoked; Gemini can also report an invalid
+            // API key as HTTP 400 with an API_KEY_INVALID-style message.
             // 500/503 = model overload ("high demand"), transient backend error
             // Also catch Gemini RESOURCE_EXHAUSTED messages regardless of status
-            const isRetryable = status === 429 || status === 403
+            const invalidApiKey400 = status === 400
+                && /API[_\s-]?KEY[_\s-]?(?:INVALID|EXPIRED|REVOKED)|api key (?:is )?not valid|invalid (?:google )?api key/i.test(errMsg);
+            const isRetryable = status === 401 || status === 429 || status === 403 || invalidApiKey400
                 || status === 500 || status === 503
                 || /high demand|resource.?exhausted|overload|quota|limit|try again/i.test(errMsg);
 
             if (isRetryable && keys.length > 1) {
-                console.warn(`[aey-analyze] Key ${idx + 1}/${keys.length} failed (HTTP ${status || 'N/A'}: ${errMsg.slice(0, 80)}) → trying next key`);
-                _geminiKeyIndex = (idx + 1) % keys.length;
+                console.warn(`[ai] Gemini key ${idx + 1}/${keys.length} failed (HTTP ${status || 'N/A'}) → next key in same provider`);
                 lastErr = err;
                 continue;
             }
@@ -227,21 +311,22 @@ async function callGeminiWithRotation(payload, modelName) {
 
 /** Convert Gemini-format payload → OpenAI messages array (for OpenRouter).
  *  - Images (image/*) → image_url part
- *  - PDFs (application/pdf) → file part (OpenRouter-specific multimodal format)
- *    See: https://openrouter.ai/docs/features/multimodal/pdfs
+ *  - PDFs (application/pdf) → file part supported by both OpenRouter and native
+ *    OpenAI Chat Completions with a PDF-capable vision model.
  */
 function _geminiPayloadToOpenAIMessages(geminiPayload) {
     const systemText = geminiPayload?.systemInstruction?.parts?.map(p => p.text || '').join('\n') || '';
-    const userParts = geminiPayload?.contents?.[0]?.parts || [];
-    const content = [];
-    for (const part of userParts) {
+    const messages = [];
+    if (systemText) messages.push({ role: 'system', content: systemText });
+    for (const turn of geminiPayload?.contents || []) {
+      const content = [];
+      for (const part of turn.parts || []) {
         if (part.text) {
             content.push({ type: 'text', text: part.text });
         } else if (part.inlineData) {
             const { mimeType, data } = part.inlineData;
             const dataUrl = `data:${mimeType};base64,${data}`;
             if (mimeType === 'application/pdf' || /pdf$/i.test(mimeType)) {
-                // OpenRouter native PDF support via "file" content type
                 content.push({
                     type: 'file',
                     file: { filename: 'drawing.pdf', file_data: dataUrl }
@@ -250,16 +335,17 @@ function _geminiPayloadToOpenAIMessages(geminiPayload) {
                 content.push({ type: 'image_url', image_url: { url: dataUrl } });
             }
         }
+      }
+      messages.push({ role: turn.role === 'model' ? 'assistant' : 'user', content });
     }
-    const messages = [];
-    if (systemText) messages.push({ role: 'system', content: systemText });
-    messages.push({ role: 'user', content });
+    const schema = geminiPayload?.generationConfig?.responseSchema;
+    if (schema) messages.unshift({ role: 'system', content: `Return JSON matching this response schema exactly; preserve all supplied row, file and candidate identifiers:\n${JSON.stringify(schema)}` });
     return messages;
 }
 
-/** Call OpenRouter as fallback when all Gemini keys are exhausted. */
-async function callOpenRouterForAnalysis(geminiPayload, model) {
-    const key = (AI_CONFIG.openrouter?.api_key || '').trim();
+/** Call the selected OpenRouter model with a request-scoped key. */
+async function callOpenRouterForAnalysis(geminiPayload, model, requestKey) {
+    const key = requestKey === undefined ? (AI_CONFIG.openrouter?.api_key || '').trim() : requestKey;
     if (!key) {
         const err = new Error('OpenRouter API key not configured');
         err.code = 'NO_OPENROUTER_KEY';
@@ -274,14 +360,14 @@ async function callOpenRouterForAnalysis(geminiPayload, model) {
             text: '\n\nIMPORTANT: Respond with ONLY a single valid JSON object. No markdown code fences, no commentary before or after, no explanation. Use double quotes for all keys and string values. No trailing commas.'
         });
     }
-    console.log(`[aey-analyze] OpenRouter fallback → model: ${model}`);
+    console.log('[aey-analyze] OpenRouter request');
     // Note: don't pass response_format — many vision models (GLM-4.5V, Llama Vision) reject it.
     // Prompt already instructs JSON output; we strip code fences below.
     let resp;
     try {
         resp = await axios.post(
             'https://openrouter.ai/api/v1/chat/completions',
-            { model, messages },
+            { model, messages, ...(Number.isInteger(geminiPayload?.generationConfig?.maxOutputTokens) && geminiPayload.generationConfig.maxOutputTokens > 0 ? { max_tokens: geminiPayload.generationConfig.maxOutputTokens } : {}) },
             {
                 headers: {
                     'Authorization': `Bearer ${key}`,
@@ -290,36 +376,23 @@ async function callOpenRouterForAnalysis(geminiPayload, model) {
                     'X-Title': 'CNC Costify AI'
                 },
                 maxBodyLength: Infinity,
-                timeout: 120000
+                timeout: 90000
             }
         );
     } catch (e) {
         const status = e?.response?.status;
-        const body = e?.response?.data;
-        // Log FULL response body so we can see the actual provider error metadata
-        console.error(`[aey-analyze] OpenRouter ${status || ''} FULL response:`, JSON.stringify(body, null, 2));
-        const meta = body?.error?.metadata;
-        const upstream = body?.error?.message
-            || body?.error
-            || e?.message
-            || 'unknown error';
-        let msg = typeof upstream === 'string' ? upstream : JSON.stringify(upstream);
-        // Append upstream provider metadata if present (gives the REAL reason)
-        if (meta) {
-            const metaStr = typeof meta === 'string' ? meta : JSON.stringify(meta);
-            msg += ` [${metaStr.slice(0, 200)}]`;
-        }
-        const err = new Error(`OpenRouter (${model}): ${msg}`);
+        console.error(`[aey-analyze] OpenRouter request failed (HTTP ${Number(status) || 0})`);
+        const err = new Error('OpenRouter request failed');
         err.code = 'OPENROUTER_ERROR';
         err.status = status;
+        err.transportCode = e?.code;
         throw err;
     }
     // Some providers return an error object instead of HTTP error
     if (resp.data?.error) {
-        const upstream = resp.data.error?.message || JSON.stringify(resp.data.error);
-        console.error(`[aey-analyze] OpenRouter provider error:`, upstream);
-        const err = new Error(`OpenRouter (${model}): ${upstream}`);
+        const err = new Error('OpenRouter provider returned an error');
         err.code = 'OPENROUTER_ERROR';
+        err.status = Number(resp.data.error?.code) || 502;
         throw err;
     }
     // Wrap into Gemini-like response structure so downstream code works unchanged
@@ -346,8 +419,7 @@ async function callOpenRouterForAnalysis(geminiPayload, model) {
     try {
         JSON.parse(text);
     } catch (parseErr) {
-        console.warn(`[aey-analyze] OpenRouter returned invalid JSON: ${parseErr.message}`);
-        console.warn(`[aey-analyze] Raw text (first 500 chars):`, text.slice(0, 500));
+        console.warn('[aey-analyze] OpenRouter returned invalid JSON');
         let cleaned = text;
         // 1. Remove markdown bold/italic markers around keys/values
         cleaned = cleaned.replace(/\*\*/g, '').replace(/(?<!\\)\*/g, '');
@@ -368,8 +440,7 @@ async function callOpenRouterForAnalysis(geminiPayload, model) {
             console.log(`[aey-analyze] JSON cleanup succeeded`);
             text = cleaned;
         } catch (cleanErr) {
-            console.error(`[aey-analyze] JSON cleanup also failed: ${cleanErr.message}`);
-            console.error(`[aey-analyze] Cleaned text (first 500 chars):`, cleaned.slice(0, 500));
+            console.error('[aey-analyze] JSON cleanup also failed');
             // Last resort — wrap original text in a stub so frontend gets a parseable error message
             text = JSON.stringify({
                 _parseError: true,
@@ -381,7 +452,24 @@ async function callOpenRouterForAnalysis(geminiPayload, model) {
             });
         }
     }
-    return { candidates: [{ content: { parts: [{ text }] } }], usage: resp.data?.usage || {} };
+    const rawFinishReason = String(resp.data?.choices?.[0]?.finish_reason || '').trim().toLowerCase();
+    const finishReason = rawFinishReason === 'stop'
+        ? 'STOP'
+        : rawFinishReason === 'length'
+            ? 'MAX_TOKENS'
+            : rawFinishReason
+                ? `OPENROUTER_${rawFinishReason.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`
+                : 'UNKNOWN';
+    return {
+        candidates: [{ content: { parts: [{ text }] }, finishReason }],
+        usage: resp.data?.usage || {},
+        _provider: 'openrouter',
+        _model: model,
+        _keyMasked: maskKey(key),
+        _keyIndex: 1,
+        _keyCount: 1,
+        _keyType: 'own'
+    };
 }
 
 // ── V5.9: OpenAI provider (Native GPT API) ─────────────────────────────────
@@ -393,13 +481,8 @@ async function callOpenAIForAnalysis(geminiPayload, model, apiKey) {
         throw err;
     }
     const messages = _geminiPayloadToOpenAIMessages(geminiPayload);
-    // Strip OpenRouter-only "file" parts (OpenAI doesn't support file content type — convert PDF inline_data to image_url not possible)
-    // OpenAI's vision API only supports image_url; PDFs would need separate file API. For now we keep image_url and drop file parts.
-    for (const m of messages) {
-        if (Array.isArray(m.content)) {
-            m.content = m.content.filter(p => p.type !== 'file');
-        }
-    }
+    // Keep whole PDFs and every batch image; unsupported models fail explicitly
+    // instead of silently analyzing only the text prompt without the drawing.
     const lastMsg = messages[messages.length - 1];
     if (lastMsg && Array.isArray(lastMsg.content)) {
         lastMsg.content.push({
@@ -407,12 +490,12 @@ async function callOpenAIForAnalysis(geminiPayload, model, apiKey) {
             text: '\n\nIMPORTANT: Respond with ONLY a single valid JSON object. No markdown code fences, no commentary before or after, no explanation. Use double quotes for all keys and string values. No trailing commas.'
         });
     }
-    console.log(`[aey-analyze] OpenAI → model: ${model}`);
+    console.log('[aey-analyze] OpenAI request');
     let resp;
     try {
         resp = await axios.post(
             'https://api.openai.com/v1/chat/completions',
-            { model, messages, response_format: { type: 'json_object' } },
+            { model, messages, response_format: { type: 'json_object' }, ...(Number.isInteger(geminiPayload?.generationConfig?.maxOutputTokens) && geminiPayload.generationConfig.maxOutputTokens > 0 ? { max_completion_tokens: geminiPayload.generationConfig.maxOutputTokens } : {}) },
             {
                 headers: {
                     'Authorization': `Bearer ${apiKey}`,
@@ -424,32 +507,37 @@ async function callOpenAIForAnalysis(geminiPayload, model, apiKey) {
         );
     } catch (e) {
         const status = e?.response?.status;
-        const body = e?.response?.data;
-        console.error(`[aey-analyze] OpenAI ${status || ''} response:`, JSON.stringify(body, null, 2).slice(0, 500));
-        const upstream = body?.error?.message || body?.error || e?.message || 'unknown';
-        const msg = typeof upstream === 'string' ? upstream : JSON.stringify(upstream);
-        const err = new Error(`OpenAI (${model}): ${msg}`);
+        console.error(`[aey-analyze] OpenAI request failed (HTTP ${Number(status) || 0})`);
+        const err = new Error('OpenAI request failed');
         err.code = 'OPENAI_ERROR';
         err.status = status;
+        err.transportCode = e?.code;
         throw err;
     }
+    if (resp.data?.error) throw Object.assign(new Error('OpenAI provider returned an error'), { code: 'OPENAI_ERROR', status: Number(resp.data.error?.code) || 502 });
     let text = resp.data?.choices?.[0]?.message?.content || '{}';
     text = String(text).trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
     try { JSON.parse(text); } catch (_) { /* keep raw — frontend handles */ }
-    return { candidates: [{ content: { parts: [{ text }] } }], usage: resp.data?.usage || {} };
+    return {
+        candidates: [{ content: { parts: [{ text }] }, finishReason: normalizeFinishReason(resp.data?.choices?.[0]?.finish_reason, 'openai') }],
+        usage: resp.data?.usage || {},
+        _provider: 'openai', _model: model, _keyMasked: maskKey(apiKey),
+        _keyIndex: 1, _keyCount: 1, _keyType: 'own',
+    };
 }
 
 /** Call OpenAI for plain chat (no vision). Returns { text }. */
-async function callOpenAIChat(systemPrompt, messages, model, apiKey) {
+async function callOpenAIChat(systemPrompt, messages, model, apiKey, provider = 'openai') {
     if (!apiKey) throw Object.assign(new Error('OpenAI API key not configured'), { code: 'NO_OPENAI_KEY' });
     const oaiMessages = [];
     if (systemPrompt) oaiMessages.push({ role: 'system', content: systemPrompt });
     for (const m of messages) oaiMessages.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '') });
     const resp = await axios.post(
-        'https://api.openai.com/v1/chat/completions',
+        provider === 'openrouter' ? 'https://openrouter.ai/api/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions',
         { model, messages: oaiMessages },
         { headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, timeout: 20000 }
     );
+    if (resp.data?.error) throw Object.assign(new Error('Chat provider returned an error'), { status: Number(resp.data.error?.code) || 502 });
     return { text: resp.data?.choices?.[0]?.message?.content || '', usage: resp.data?.usage || {} };
 }
 
@@ -538,15 +626,7 @@ async function runAnalysisChain(geminiPayload, providers) {
 /** Helper for OpenRouter chain — takes the key explicitly so it works with both
  *  AI_CONFIG.openrouter (user keys) and SHARED_AI.openrouterKey (proxy keys). */
 async function callOpenRouterForAnalysisWithKey(geminiPayload, model, key) {
-    // Temporarily swap AI_CONFIG.openrouter.api_key so the existing function works
-    const original = AI_CONFIG.openrouter?.api_key;
-    AI_CONFIG.openrouter = AI_CONFIG.openrouter || {};
-    AI_CONFIG.openrouter.api_key = key;
-    try {
-        return await callOpenRouterForAnalysis(geminiPayload, model);
-    } finally {
-        AI_CONFIG.openrouter.api_key = original;
-    }
+    return callOpenRouterForAnalysis(geminiPayload, model, key);
 }
 
 // Azure Speech envs removed per configuration simplification
@@ -658,8 +738,19 @@ async function startFlaskIfNeeded() {
     }
 }
 
-// Middlewares
-app.use(express.static(__dirname));
+// Serve only public application assets, never source/configuration or slips.
+for (const directory of ['vendor', 'assets']) {
+    app.use(`/${directory}`, express.static(path.join(__dirname, directory), { dotfiles: 'deny', index: false }));
+}
+for (const file of ['STLLoader.js', 'step-converter.js', 'CNC_Costify_AI_V6.html', 'PDF_JPG_Costify.html', 'Assembly_File.html', 'Part_Library.html']) {
+    app.get(`/${file}`, (_req, res) => res.sendFile(path.join(__dirname, file)));
+}
+// Protect local-only routes before body parsing, including the Python fallback.
+const LOCAL_API_PREFIXES = ['/api/config/', '/api/models/', '/api/gemini-key-status', '/api/aey-analyze',
+    '/api/chat', '/api/material/', '/api/misumi/', '/api/license/', '/api/hardware_id',
+    '/api/save-excel', '/api/default-excel-path', '/api/browse-excel-dialog', '/api/open-', '/api/remove-functions'];
+app.use((req, res, next) => LOCAL_API_PREFIXES.some(prefix => req.path.toLowerCase().startsWith(prefix))
+    ? _requireLoopbackRequest(req, res, next) : next());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
@@ -706,14 +797,63 @@ app.get('/favicon.ico', (req, res) => {
     res.sendFile(path.join(__dirname, 'assets', 'icons', 'app.ico'));
 });
 
-// Route for the original version
-app.get('/original', (req, res) => {
-    res.sendFile(path.join(__dirname, 'CNC Costify AI V5.5.html'));
-});
-
 // Route for the Aey Edition
 app.get('/aey', (req, res) => {
     res.sendFile(path.join(__dirname, 'PDF_JPG_Costify.html'));
+});
+
+// V5.15: Assembly STEP + PDF engineer working table (isolated from PDF/JPG).
+app.get('/assembly-file', (req, res) => {
+    res.sendFile(path.join(__dirname, 'Assembly_File.html'));
+});
+
+// Local desktop Part Price Library UI. Data access is intentionally exposed
+// through the Electron preload allowlist, not through an unauthenticated HTTP API.
+app.get('/part-library', (req, res) => {
+    res.sendFile(path.join(__dirname, 'Part_Library.html'));
+});
+
+function _isLoopbackRequest(req) {
+    const address = String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
+    return address === '127.0.0.1' || address === '::1';
+}
+
+function _requireLoopbackRequest(req, res, next) {
+    if (!isTrustedLocalRequest(req, PORT)) {
+        return res.status(403).json({ ok: false, error: 'LOCAL_ONLY' });
+    }
+    return next();
+}
+
+// Local-only connector: parse an exported MISUMI WOS quote without storing it.
+// No MISUMI credentials, cookies or website automation are involved.
+app.post('/api/misumi/import-quote', express.raw({
+    type: [
+        'application/octet-stream',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.ms-excel',
+        'application/pdf',
+        'text/csv',
+        'application/csv'
+    ],
+    limit: '10mb'
+}), async (req, res) => {
+    try {
+        if (!_isLoopbackRequest(req)) {
+            return res.status(403).json({ ok: false, error: 'LOCAL_ONLY' });
+        }
+        if (!Buffer.isBuffer(req.body) || !req.body.length) {
+            return res.status(400).json({ ok: false, error: 'Quote file is empty' });
+        }
+        let fileName = 'misumi-quote.xlsx';
+        try { fileName = decodeURIComponent(String(req.get('X-File-Name') || fileName)); } catch (_) {}
+        fileName = path.basename(fileName).slice(0, 180);
+        const parsed = await parseMisumiQuoteBuffer(req.body, fileName);
+        return res.json({ ok: true, ...parsed, fileName });
+    } catch (error) {
+        console.error('misumi import quote error:', error);
+        return res.status(400).json({ ok: false, error: String(error.message || error) });
+    }
 });
 
 // API: Hardware ID for licensing
@@ -783,13 +923,13 @@ app.post('/api/license/import', (req, res) => {
 });
 
 // API: Save to Excel (browser fallback without Electron)
-app.post('/api/save-excel', async (req, res) => {
+app.post('/api/save-excel', _requireLoopbackRequest, serializeExcelWrite(async (req, res) => {
     try {
-        const { filePath, headers, row } = req.body || {};
+        const payload = req.body || {};
+        const { filePath, headers, row, thumbnailHeader, thumbnail, sheetSessionId } = payload;
         if (!filePath || !Array.isArray(headers) || !Array.isArray(row)) {
             return res.status(400).json({ ok: false, error: 'Invalid payload' });
         }
-        const normalizedHeaders = headers.map(h => (String(h) === 'Sandblast Note' ? 'Condition Note' : h));
 
         const dir = path.dirname(filePath);
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -798,42 +938,61 @@ app.post('/api/save-excel', async (req, res) => {
         if (fs.existsSync(filePath)) {
             await workbook.xlsx.readFile(filePath);
         }
-        let sheet = workbook.getWorksheet('Data');
-        if (!sheet) {
-            sheet = workbook.addWorksheet('Data');
-        }
-        // sanitize existing header cells
-        if (sheet.rowCount >= 1) {
-            const r1 = sheet.getRow(1);
-            r1.eachCell((cell) => {
-                if (cell.value === 'Sandblast Note') cell.value = 'Condition Note';
-            });
-        }
-        if (sheet.rowCount === 0 || sheet.getRow(1).cellCount === 0) {
-            sheet.addRow(normalizedHeaders);
-        }
-        sheet.addRow(row);
+        const { sheet, sheetName, orphanMappingsRepaired } = resolveMainExcelSessionSheet(workbook, sheetSessionId);
+        appendMainExcelRow({
+            workbook,
+            sheet,
+            headers,
+            row,
+            thumbnailHeader,
+            thumbnail,
+            thumbnailProvided: Object.prototype.hasOwnProperty.call(payload, 'thumbnail')
+        });
 
-        // Auto-backup before overwriting
-        try { if (fs.existsSync(filePath)) fs.copyFileSync(filePath, filePath + '.bak'); } catch (_) {}
-        await workbook.xlsx.writeFile(filePath);
-        return res.json({ ok: true });
+        await writeExcelWorkbookSafely(workbook, filePath, {
+            createRecoverySnapshot: orphanMappingsRepaired > 0
+        });
+        return res.json({ ok: true, sheetName });
     } catch (err) {
         console.error('save-excel error:', err);
-        if (err.code === 'EBUSY' || err.code === 'EPERM' || (err.message && err.message.includes('EBUSY'))) {
+        if (err && err.code === 'INVALID_EXCEL_SESSION') {
+            return res.status(400).json({
+                ok: false,
+                error: 'INVALID_EXCEL_SESSION',
+                message: 'Invalid Excel session.'
+            });
+        }
+        if (err && err.code === 'SESSION_MANIFEST_CONFLICT') {
+            return res.status(409).json({
+                ok: false,
+                error: 'SESSION_MANIFEST_CONFLICT',
+                message: 'Excel quote-session data is inconsistent. Please use another workbook or restore a valid backup.'
+            });
+        }
+        if (['EBUSY', 'EPERM', 'EACCES'].includes(err.code)
+            || /EBUSY|EPERM|EACCES|resource busy|locked|permission denied/i.test(String(err.message || ''))) {
             return res.status(423).json({ ok: false, error: 'FILE_BUSY', message: '❌ ไฟล์ Excel กำลังเปิดอยู่ กรุณาปิดไฟล์ก่อนแล้วลองใหม่อีกครั้ง' });
         }
         return res.status(500).json({ ok: false, error: String(err) });
     }
-});
+}));
 
 // API: Save PDF/JPG batch results to Excel — always creates a NEW sheet
-app.post('/api/save-excel-pdf', async (req, res) => {
+app.post('/api/save-excel-pdf', _requireLoopbackRequest, serializeExcelWrite(async (req, res) => {
     try {
-        const { filePath, headers, rows } = req.body || {};
+        const { filePath, headers, rows, thumbnailHeader, thumbnails, thumbnailLayout = 'pdf' } = req.body || {};
         if (!filePath || !Array.isArray(headers) || !Array.isArray(rows)) {
             return res.status(400).json({ ok: false, error: 'Invalid payload: filePath, headers, rows required' });
         }
+        // Only the predefined Home footprint is selectable by Multi-Assembly.
+        // PDF/JPG callers omit this field and keep their existing larger images.
+        if (thumbnailLayout !== 'pdf' && thumbnailLayout !== 'main') {
+            return res.status(400).json({ ok: false, error: 'Invalid thumbnailLayout: pdf or main required' });
+        }
+        const mainThumbnailLayout = thumbnailLayout === 'main';
+        const thumbnailDisplayPx = mainThumbnailLayout ? MAIN_EXCEL_IMAGE_MAX_DISPLAY_PX : 117;
+        const thumbnailRowHeight = mainThumbnailLayout ? MAIN_EXCEL_IMAGE_ROW_HEIGHT : 97.5;
+        const thumbnailColumnWidth = mainThumbnailLayout ? MAIN_EXCEL_IMAGE_COLUMN_WIDTH : 19.5;
 
         const dir = path.dirname(filePath);
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -855,28 +1014,82 @@ app.post('/api/save-excel-pdf', async (req, res) => {
         }
 
         const sheet = workbook.addWorksheet(sheetName);
+        placeNewExcelWorksheetFirst(workbook, sheet);
+
+        // PDF/JPG can optionally add one compact visual-reference column. Keep
+        // the shared customer table untouched and inject only the empty image
+        // cells here; pricing/text columns retain their original values.
+        const includeThumbnailColumn = Array.isArray(thumbnails);
+        const baseNoColIdx = headers.findIndex(h => /^(No\.?|ลำดับ)$/i.test(String(h || '').trim()));
+        const thumbnailColIdx = includeThumbnailColumn ? (baseNoColIdx >= 0 ? baseNoColIdx + 1 : 0) : -1;
+        const excelHeaders = headers.slice();
+        const excelRows = rows.map(row => Array.isArray(row) ? row.slice() : []);
+        if (includeThumbnailColumn) {
+            const imageHeader = String(thumbnailHeader || 'Image').trim().slice(0, 40) || 'Image';
+            excelHeaders.splice(thumbnailColIdx, 0, imageHeader);
+            excelRows.forEach(row => row.splice(thumbnailColIdx, 0, ''));
+        }
 
         // Style header row
-        const headerRow = sheet.addRow(headers);
+        const headerRow = sheet.addRow(excelHeaders);
         headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
         headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
         headerRow.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
 
         // Detect column roles by header text (works for both TH and EN)
-        const isNumericHeader = h => /THB|จำนวน|QTY|Total|รวม|ราคา|ค่า/i.test(String(h || ''));
+        const isNumericHeader = h => /THB|บาท|จำนวน|QTY|Total|รวม|ราคา|ค่า|%|Discount|ส่วนลด/i.test(String(h || ''));
         const isNotesHeader   = h => /หมายเหตุ|Technical Notes|Notes/i.test(String(h || ''));
         const isNoHeader      = h => /^(No\.?|ลำดับ)$/i.test(String(h || '').trim());
-        const numericCols = headers.map((h, i) => isNumericHeader(h) ? i : -1).filter(i => i >= 0);
-        const notesColIdx = headers.findIndex(isNotesHeader);
-        const noColIdx    = headers.findIndex(isNoHeader);
-        const totalColIdx = headers.findIndex(h => /^(รวม|Total)/i.test(String(h || '').trim()));
+        const numericCols = excelHeaders.map((h, i) => isNumericHeader(h) ? i : -1).filter(i => i >= 0);
+        const notesColIdx = excelHeaders.findIndex(isNotesHeader);
+        const noColIdx    = excelHeaders.findIndex(isNoHeader);
+        // Match only the commercial grand-total column. Prefix matching ("Total…")
+        // can incorrectly select audit fields such as "Total CNC Discount %".
+        const normalizeGrandTotalHeader = h => String(h || '')
+            .trim()
+            .replace(/\s+/g, ' ')
+            .replace(/\s*\(\s*/g, '(')
+            .replace(/\s*\)\s*/g, ')')
+            .toLocaleLowerCase('en-US');
+        const grandTotalHeaders = new Set([
+            'total(thb)',           // PDF/JPG + Multi-Assembly EN
+            'รวม(total thb)',       // PDF/JPG TH
+            'รวม(thb)',             // legacy PDF/JPG TH
+            'รวม(บาท)',             // Multi-Assembly TH
+        ]);
+        const totalColIdx = excelHeaders.findIndex(h => grandTotalHeaders.has(normalizeGrandTotalHeader(h)));
+        const normalizeExcelCellValue = value => (
+            typeof value === 'string' && value.trim() === '' ? null : value
+        );
+        const normalizeExcelRow = row => row.map(normalizeExcelCellValue);
 
         // Add data rows (excluding the last grand-total row, which gets special styling)
-        const dataRows  = rows.slice(0, -1);
-        const totalRow  = rows[rows.length - 1];
+        const dataRows  = excelRows.slice(0, -1);
+        const totalRow  = excelRows[excelRows.length - 1];
 
-        dataRows.forEach(row => {
-            const xRow = sheet.addRow(row);
+        const MAX_THUMBNAIL_BYTES = 512 * 1024;
+        const MAX_THUMBNAIL_TOTAL_BYTES = 12 * 1024 * 1024;
+        let thumbnailBytesUsed = 0;
+        const parseThumbnail = value => {
+            if (!value || typeof value !== 'object') return null;
+            const match = String(value.dataUrl || '').match(/^data:image\/(png|jpe?g);base64,([A-Za-z0-9+/=]+)$/i);
+            if (!match || match[2].length > Math.ceil(MAX_THUMBNAIL_BYTES * 4 / 3) + 4) return null;
+            const buffer = Buffer.from(match[2], 'base64');
+            if (!buffer.length || buffer.length > MAX_THUMBNAIL_BYTES
+                || thumbnailBytesUsed + buffer.length > MAX_THUMBNAIL_TOTAL_BYTES) return null;
+            const extension = /^png$/i.test(match[1]) ? 'png' : 'jpeg';
+            const validSignature = extension === 'png'
+                ? buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))
+                : buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xd8;
+            if (!validSignature) return null;
+            thumbnailBytesUsed += buffer.length;
+            const width = Math.min(4096, Math.max(1, Number(value.width) || 1));
+            const height = Math.min(4096, Math.max(1, Number(value.height) || 1));
+            return { buffer, extension, width, height };
+        };
+
+        dataRows.forEach((row, rowIndex) => {
+            const xRow = sheet.addRow(normalizeExcelRow(row));
             xRow.alignment = { vertical: 'middle', wrapText: true };
             // Number format on numeric cells + right-align
             numericCols.forEach(ci => {
@@ -888,11 +1101,34 @@ app.post('/api/save-excel-pdf', async (req, res) => {
             if (noColIdx >= 0) {
                 xRow.getCell(noColIdx + 1).alignment = { vertical: 'middle', horizontal: 'center' };
             }
+            if (thumbnailColIdx >= 0) {
+                xRow.getCell(thumbnailColIdx + 1).alignment = { vertical: 'middle', horizontal: 'center' };
+                const thumbnail = parseThumbnail(thumbnails[rowIndex]);
+                if (thumbnail) {
+                    // Preserve the actual part/drawing aspect ratio. Assembly
+                    // uses Home's footprint; PDF/JPG keeps its existing size.
+                    const maxDisplayPx = thumbnailDisplayPx;
+                    const displayScale = Math.min(maxDisplayPx / thumbnail.width, maxDisplayPx / thumbnail.height);
+                    const displayWidth = Math.max(1, thumbnail.width * displayScale);
+                    const displayHeight = Math.max(1, thumbnail.height * displayScale);
+                    xRow.height = Math.max(Number(xRow.height) || 15, thumbnailRowHeight);
+                    const columnPixelWidth = thumbnailColumnWidth * 7;
+                    const rowPixelHeight = xRow.height * 96 / 72;
+                    const colOffset = Math.max(0, (columnPixelWidth - displayWidth) / 2 / columnPixelWidth);
+                    const rowOffset = Math.max(0, (rowPixelHeight - displayHeight) / 2 / rowPixelHeight);
+                    const imageId = workbook.addImage({ buffer: thumbnail.buffer, extension: thumbnail.extension });
+                    sheet.addImage(imageId, {
+                        tl: { col: thumbnailColIdx + colOffset, row: xRow.number - 1 + rowOffset },
+                        ext: { width: displayWidth, height: displayHeight },
+                        editAs: 'oneCell'
+                    });
+                }
+            }
         });
 
         // Grand total row — yellow highlight on total cell + double bottom border
         if (totalRow) {
-            const xRow = sheet.addRow(totalRow);
+            const xRow = sheet.addRow(normalizeExcelRow(totalRow));
             xRow.alignment = { vertical: 'middle' };
             // Find label cell index (the cell with t.grandTotal text)
             const labelCi = totalRow.findIndex(v => typeof v === 'string' && v.trim() !== '');
@@ -917,8 +1153,12 @@ app.post('/api/save-excel-pdf', async (req, res) => {
 
         // Auto-width columns (approximate; cap notes column wider)
         sheet.columns.forEach((col, i) => {
-            let maxLen = String(headers[i] || '').length;
-            rows.forEach(row => {
+            if (i === thumbnailColIdx) {
+                col.width = thumbnailColumnWidth;
+                return;
+            }
+            let maxLen = String(excelHeaders[i] || '').length;
+            excelRows.forEach(row => {
                 const v = row[i];
                 const s = typeof v === 'number' ? v.toFixed(2) : String(v ?? '');
                 // For notes, count longest line only (wrapText handles vertical growth)
@@ -932,9 +1172,7 @@ app.post('/api/save-excel-pdf', async (req, res) => {
                 : Math.min(Math.max(maxLen + 2, 10), 28);
         });
 
-        // Auto-backup before overwriting
-        try { if (fs.existsSync(filePath)) fs.copyFileSync(filePath, filePath + '.bak'); } catch (_) {}
-        await workbook.xlsx.writeFile(filePath);
+        await writeExcelWorkbookSafely(workbook, filePath);
         return res.json({ ok: true, sheetName, rowCount: rows.length });
     } catch (err) {
         console.error('save-excel-pdf error:', err);
@@ -943,6 +1181,14 @@ app.post('/api/save-excel-pdf', async (req, res) => {
         }
         return res.status(500).json({ ok: false, error: String(err) });
     }
+}));
+
+// Fresh installs must never fall back to a developer-specific path. Electron
+// returns the Windows Known Folder path via IPC; this local endpoint provides
+// the same safe per-user fallback for browser/runtime verification.
+app.get('/api/default-excel-path', _requireLoopbackRequest, (_req, res) => {
+    const filePath = path.join(os.homedir(), 'Documents', 'CNC Costify AI', 'Costify Data.xlsx');
+    return res.json({ ok: true, filePath });
 });
 
 // API: Open native Windows file dialog and return chosen path
@@ -1048,7 +1294,7 @@ if ($result -eq [System.Windows.Forms.DialogResult]::OK) {
 });
 
 // API: Open in Explorer (browser fallback without Electron)
-app.post('/api/open-in-explorer', async (req, res) => {
+app.post('/api/open-in-explorer', _requireLoopbackRequest, async (req, res) => {
     try {
         const { filePath } = req.body || {};
         if (!filePath || typeof filePath !== 'string') {
@@ -1072,7 +1318,7 @@ app.post('/api/open-in-explorer', async (req, res) => {
 });
 
 // API: Open file directly (browser fallback without Electron)
-app.post('/api/open-file', async (req, res) => {
+app.post('/api/open-file', _requireLoopbackRequest, async (req, res) => {
     try {
         const { filePath } = req.body || {};
         if (!filePath || typeof filePath !== 'string') {
@@ -1081,9 +1327,9 @@ app.post('/api/open-file', async (req, res) => {
         // If file exists, open directly; otherwise open its directory
         const exists = fs.existsSync(filePath);
         if (exists) {
-            // On Windows, use cmd.exe start with quoted path to handle spaces
-            const quoted = `"${filePath}"`;
-            const child = spawn('cmd.exe', ['/c', 'start', '""', quoted], { detached: true, stdio: 'ignore' });
+            // Avoid cmd.exe shell parsing (which breaks on '&' in folder names and risks injection).
+            // On Windows, explorer.exe opens an existing file with its registered default app safely.
+            const child = spawn('explorer.exe', [filePath], { detached: true, stdio: 'ignore' });
             child.unref();
             return res.json({ ok: true });
         } else {
@@ -1099,7 +1345,7 @@ app.post('/api/open-file', async (req, res) => {
 });
 
 // API: Remove specified functions from Excel formulas (replace with cached result)
-app.post('/api/remove-functions', async (req, res) => {
+app.post('/api/remove-functions', _requireLoopbackRequest, serializeExcelWrite(async (req, res) => {
     try {
         const { filePath, functions } = req.body || {};
         if (!filePath || typeof filePath !== 'string') {
@@ -1149,9 +1395,7 @@ app.post('/api/remove-functions', async (req, res) => {
             });
         });
 
-        // Auto-backup before overwriting
-        try { if (fs.existsSync(filePath)) fs.copyFileSync(filePath, filePath + '.bak'); } catch (_) {}
-        await workbook.xlsx.writeFile(filePath);
+        await writeExcelWorkbookSafely(workbook, filePath);
 
         // Validation: confirm no targeted functions remain in formulas
         const recheck = new ExcelJS.Workbook();
@@ -1179,17 +1423,17 @@ app.post('/api/remove-functions', async (req, res) => {
         }
         return res.status(500).json({ ok: false, error: String(err) });
     }
-});
+}));
 
 // List available Gemini models with supported methods
 app.get('/api/models/gemini', async (req, res) => {
     try {
-        const apiKey = process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY || AI_CONFIG.gemini?.api_key;
+        const apiKey = getGeminiKeys()[0] || process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY;
         if (!apiKey) return res.status(400).json({ ok: false, error: 'GOOGLE_API_KEY/GEMINI_API_KEY not configured' });
         const apiBase = 'https://generativelanguage.googleapis.com';
         async function list(version) {
-            const url = `${apiBase}/${version}/models?key=${apiKey}`;
-            return axios.get(url, { timeout: 10_000 });
+            const url = `${apiBase}/${version}/models`;
+            return axios.get(url, { headers: { 'x-goog-api-key': apiKey }, timeout: 10_000 });
         }
         let models = [];
         try {
@@ -1247,7 +1491,7 @@ app.get('/api/config/ai', (req, res) => {
                 model: AI_CONFIG.gemini?.model || 'gemini-1.5-flash',
                 key_masked: maskKey(geminiKeysRaw[0] || ''),
                 key_count: geminiKeys.length,
-                current_key_index: _geminiKeyIndex + 1,  // 1-based for display
+                current_key_index: geminiKeys.length > 0 ? (_geminiKeyIndex % geminiKeys.length) + 1 : 0,  // 1-based for display
                 // Return all keys masked for display in textarea
                 keys_masked: geminiKeysRaw.map(k => maskKey(k))
             },
@@ -1508,6 +1752,15 @@ function skillBlock(label, content) {
     return content ? `\n\n=== ${label} ===\n${content}` : '';
 }
 
+const CHAT_RESPONSE_RULES = [
+    'กฎรูปแบบคำตอบ (สำคัญที่สุด): ตอบให้สั้นและตรงคำถามที่สุด',
+    'เริ่มด้วยคำตอบหรือข้อสรุปทันที ห้ามทวนคำถาม ห้ามเกริ่นนำ และห้ามใช้คำฟุ่มเฟือย',
+    'คำตอบทั่วไปให้มีไม่เกิน 3 bullet หรือ 5 บรรทัดสั้น ๆ',
+    'ขยายรายละเอียดเฉพาะเมื่อผู้ใช้ขอ เมื่อจำเป็นต่อการคำนวณ หรือเมื่อมีความเสี่ยงด้านวิศวกรรม/ความปลอดภัย',
+    'ถ้าข้อมูลสำคัญไม่พอ ให้ถามกลับเพียง 1 คำถามสั้น ๆ; ถ้ายังตอบได้ ให้ระบุสมมติฐานสั้น ๆ แล้วตอบเลย',
+    'ตัวเลขให้แสดงเฉพาะสูตรที่จำเป็น ค่าหลัก และผลลัพธ์สุดท้าย ไม่อธิบายขั้นตอนซ้ำ',
+].join('\n');
+
 function buildSystemPrompt(domain) {
     const d = String(domain || '').toLowerCase();
 
@@ -1529,6 +1782,7 @@ function buildSystemPrompt(domain) {
                 skillBlock('METALS & ALLOYS DATABASE', skillMetals),
                 skillBlock('COMPOSITES & ADVANCED MATERIALS', skillComposites),
                 skillBlock('POLYMERS & PLASTICS', skillPolymers),
+                CHAT_RESPONSE_RULES,
             ].join('\n');
 
         case 'substitute':
@@ -1543,6 +1797,7 @@ function buildSystemPrompt(domain) {
                 skillBlock('METALS SUBSTITUTION GUIDE', skillMetals),
                 skillBlock('COMPOSITES SUBSTITUTION GUIDE', skillComposites),
                 skillBlock('COST INDEX REFERENCE', skillCalc),
+                CHAT_RESPONSE_RULES,
             ].join('\n');
 
         case 'density':
@@ -1555,6 +1810,7 @@ function buildSystemPrompt(domain) {
                 'กฎหน่วย: g/cm³ = kg/m³ ÷ 1000; ปัดเศษ g/cm³ = 2 ตำแหน่ง, kg/m³ = จำนวนเต็มพร้อมคอมมา',
                 expertHeader,
                 skillBlock('WEIGHT CALCULATOR & FORMULAS', skillCalc),
+                CHAT_RESPONSE_RULES,
             ].join('\n');
 
         default:
@@ -1564,90 +1820,33 @@ function buildSystemPrompt(domain) {
                 'ตอบเป็นภาษาไทยหรือภาษาเดียวกับที่ผู้ใช้ถาม กระชับ ตรงประเด็น มีเหตุผล',
                 'แนะนำขั้นตอนถัดไปที่เป็นรูปธรรมเสมอ',
                 expertHeader,
+                CHAT_RESPONSE_RULES,
             ].join('\n');
     }
 }
 
 app.post('/api/aey-analyze', async (req, res) => {
+    let selected;
     try {
-        const payload = req.body;
-        const keys = getGeminiKeys();
-
-        const geminiPayload = { ...payload };
-
-        // Extract image data and prompt from Gemini-format payload
-        let base64Image = null;
-        let mimeType = null;
-        let promptText = null;
-        try {
-            const parts = payload?.contents?.[0]?.parts || [];
-            const imgPart = parts.find(p => p.inlineData);
-            base64Image = imgPart?.inlineData?.data || null;
-            mimeType = imgPart?.inlineData?.mimeType || null;
-            const systemParts = payload?.systemInstruction?.parts || [];
-            promptText = systemParts.map(p => p.text).join('\n');
-        } catch { /* ignore extraction errors, let Gemini handle it */ }
-
-        // --- Gemini API (primary) → OpenRouter (auto-fallback) ---
-        const hasOpenRouter = !!(AI_CONFIG.openrouter?.api_key || '').trim();
-        const orModel = AI_CONFIG.openrouter?.model || 'qwen/qwen2.5-vl-72b-instruct';
-
-        if (keys.length === 0 && !hasOpenRouter) {
-            return res.status(400).json({ ok: false, error: 'No API key configured — กรุณาตั้งค่า Gemini หรือ OpenRouter ในหน้า Settings' });
-        }
-
-        const modelName = AI_CONFIG.gemini?.model || 'gemini-2.0-flash-exp';
+        selected = createProviderSnapshot(AI_CONFIG, process.env, AI_PROVIDER_FROM_ENV);
+        const geminiPayload = { ...req.body };
         let responseData;
-
-        // Always use the user-selected OpenRouter model (no silent fallback to a different model)
-        if (keys.length === 0) {
-            // No Gemini keys → go straight to OpenRouter with user's chosen model
-            console.warn(`[aey-analyze] No Gemini key → using OpenRouter (${orModel})`);
-            const data = await callOpenRouterForAnalysis(geminiPayload, orModel);
-            responseData = data;
-            responseData._provider = 'openrouter';
-            responseData._model = orModel;
+        if (selected.provider === 'gemini') {
+            responseData = await callGeminiWithRotation(withGeminiAnalysisThinkingDefaults(geminiPayload, selected.model), selected.model, selected.keys);
+        } else if (selected.provider === 'openrouter') {
+            responseData = await callOpenRouterForAnalysis(geminiPayload, selected.model, selected.keys[0]);
         } else {
-            try {
-                responseData = await callGeminiWithRotation(geminiPayload, modelName);
-            } catch (geminiErr) {
-                // Fall back to OpenRouter on ANY Gemini error when OpenRouter is configured —
-                // but stick with the user's chosen model (don't auto-switch to a different one)
-                if (hasOpenRouter) {
-                    const status = geminiErr?.response?.status;
-                    const reason = geminiErr.code || `HTTP ${status || 'error'}`;
-                    console.warn(`[aey-analyze] Gemini failed (${reason}) → OpenRouter fallback (${orModel})`);
-                    const data = await callOpenRouterForAnalysis(geminiPayload, orModel);
-                    responseData = data;
-                    responseData._provider = 'openrouter';
-                    responseData._model = orModel;
-                } else {
-                    throw geminiErr;
-                }
-            }
+            responseData = await callOpenAIForAnalysis(geminiPayload, selected.model, selected.keys[0]);
         }
-
-        const usedModel = responseData._model || (responseData._provider === 'openrouter' ? orModel : modelName);
-        responseData = await _injectCostMetadata(responseData, usedModel);
-        return res.json({ ...responseData, _engine: responseData._provider || 'gemini', _provider: responseData._provider || 'gemini', _model: usedModel });
+        responseData = await _injectCostMetadata(responseData, selected.model);
+        return res.json({ ...responseData, _engine: selected.provider, _provider: selected.provider, _model: selected.model });
     } catch (err) {
-        const errData = err?.response?.data || String(err);
-        const errCode = err?.code || '';
-        console.error('[aey-analyze] error:', errData);
-        const friendlyMsg = errCode === 'ALL_KEYS_EXHAUSTED'
-            ? 'Gemini quota เต็มทุก key และ OpenRouter fallback ใช้ไม่ได้ — กรุณาเพิ่ม API key หรือตรวจสอบ OpenRouter key'
-            : errCode === 'NO_KEYS'
-                ? 'ยังไม่ได้ตั้งค่า API key — กรุณาไปที่ Settings → ตั้งค่า API'
-                : errCode === 'NO_OPENROUTER_KEY'
-                    ? 'OpenRouter API key ไม่ถูกต้อง — กรุณาตรวจสอบ key ที่หน้า Settings'
-                    : errCode === 'OPENROUTER_ERROR'
-                        ? `OpenRouter ตอบกลับ error: ${err.message?.replace(/^OpenRouter\s*\([^)]+\):\s*/, '') || 'unknown'} — ลองเปลี่ยนโมเดลใน Settings (แนะนำ Qwen 2.5-VL 72B)`
-                        : null;
-        return res.status(500).json({
-            ok: false,
-            error: errData,
-            ...(friendlyMsg ? { friendly: friendlyMsg } : {})
-        });
+        if (['NO_SELECTED_PROVIDER_KEY', 'UNSUPPORTED_PROVIDER'].includes(err?.code)) {
+            return res.status(400).json({ ok: false, code: err.code, error: err.message, friendly: err.message });
+        }
+        const failure = safeProviderFailure(err, selected?.provider);
+        console.error('[aey-analyze]', failure.error);
+        return res.status(502).json({ ok: false, ...failure });
     }
 });
 
@@ -1676,6 +1875,7 @@ function _checkChatRateLimit(req) {
 }
 
 app.post('/api/chat', async (req, res) => {
+    let selected;
     try {
         const { provider, messages, domain } = req.body || {};
         if (!Array.isArray(messages) || messages.length === 0) {
@@ -1687,9 +1887,7 @@ app.post('/api/chat', async (req, res) => {
             return res.status(429).json({ ok: false, error: 'Too many requests — กรุณารอสักครู่แล้วลองใหม่' });
         }
 
-        const p = String(provider || process.env.AI_PROVIDER || AI_CONFIG.provider || 'gemini').toLowerCase();
         const system = buildSystemPrompt(domain);
-        const timeoutMs = 20_000;
         const sanitized = messages
             .map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) }))
             .filter((m) => m.content.length > 0);
@@ -1709,10 +1907,11 @@ app.post('/api/chat', async (req, res) => {
             }
         }
 
-        if (p === 'gemini') {
-            const apiKey = process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY || AI_CONFIG.gemini?.api_key;
-            if (!apiKey) return res.status(400).json({ ok: false, error: 'GOOGLE_API_KEY/GEMINI_API_KEY not configured' });
-            const model = process.env.GEMINI_MODEL || AI_CONFIG.gemini?.model || 'gemini-1.5-flash';
+        // Saved Settings are authoritative, even if an older chat iframe sends
+        // a stale provider. A legacy config can use the client's selection.
+        selected = createProviderSnapshot(AI_CONFIG, process.env, AI_PROVIDER_FROM_ENV || provider);
+        let text;
+        if (selected.provider === 'gemini') {
             // Build contents from conversation only (no system prompt mixed in)
             const contents = sanitized.map((m) => ({
                 role: m.role === 'assistant' ? 'model' : 'user',
@@ -1724,32 +1923,13 @@ app.post('/api/chat', async (req, res) => {
             if (system) {
                 payload.systemInstruction = { parts: [{ text: system }] };
             }
-            const apiBase = 'https://generativelanguage.googleapis.com';
-            async function callGemini(version) {
-                const url = `${apiBase}/${version}/models/${model}:generateContent?key=${apiKey}`;
-                return axios.post(url, payload, { timeout: timeoutMs });
-            }
-            let resp;
-            try {
-                resp = await callGemini('v1beta');
-            } catch (err) {
-                const status = err?.response?.data?.error?.status || '';
-                const code = err?.response?.data?.error?.code || err?.response?.status;
-                const message = err?.response?.data?.error?.message || '';
-                const modelNotFound = status === 'NOT_FOUND' || (code === 404) || /not found|not supported/i.test(String(message || ''));
-                if (modelNotFound) {
-                    try {
-                        resp = await callGemini('v1');
-                    } catch (err2) {
-                        throw err2;
-                    }
-                } else {
-                    throw err;
-                }
-            }
-            const parts = resp.data?.candidates?.[0]?.content?.parts || [];
-            let text = parts.map((p) => p.text || '').join('');
-            if (String(domain || '').toLowerCase() === 'density') {
+            const data = await callGeminiWithRotation(payload, selected.model, selected.keys, 20000);
+            text = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+        } else {
+            const data = await callOpenAIChat(system, sanitized, selected.model, selected.keys[0], selected.provider);
+            text = data.text;
+        }
+        if (String(domain || '').toLowerCase() === 'density') {
                 const lastUserMsg = [...sanitized].reverse().find((m) => m.role === 'user');
                 const userText = lastUserMsg?.content || '';
                 const match = detectMaterialDensity(userText)?.[0];
@@ -1761,15 +1941,15 @@ app.post('/api/chat', async (req, res) => {
                     const kg = Number(match.density_kg_m3);
                     text = formatDensityReply(material, kg, kg / 1000);
                 }
-            }
-            return res.json({ ok: true, provider: 'gemini', text });
-        } else {
-            return res.status(400).json({ ok: false, error: 'Unsupported provider' });
         }
+        return res.json({ ok: true, provider: selected.provider, model: selected.model, text });
     } catch (err) {
-        console.error('chat error:', err?.response?.data || err);
-        const msg = err?.response?.data?.error?.message || String(err.message || err);
-        return res.status(500).json({ ok: false, error: msg });
+        if (['NO_SELECTED_PROVIDER_KEY', 'UNSUPPORTED_PROVIDER'].includes(err?.code)) {
+            return res.status(400).json({ ok: false, code: err.code, error: err.message });
+        }
+        const failure = safeProviderFailure(err, selected?.provider);
+        console.error('[chat]', failure.error);
+        return res.status(502).json({ ok: false, ...failure });
     }
 });
 
@@ -1778,12 +1958,33 @@ app.post('/api/chat', async (req, res) => {
 // proxy will swallow these requests and forward them to Flask (which doesn't have them).
 const feedbackDb = require('./lib/feedbackDb');
 
+function _getTrustedClientIp(req) {
+    const remoteAddr = String(req.socket?.remoteAddress || '');
+    const normalized = remoteAddr.startsWith('::ffff:') ? remoteAddr.slice(7) : remoteAddr;
+    const isTrustedProxy = normalized === '::1'
+        || /^127\./.test(normalized)
+        || /^10\./.test(normalized)
+        || /^172\.(1[6-9]|2\d|3[0-1])\./.test(normalized)
+        || /^192\.168\./.test(normalized);
+    if (isTrustedProxy) {
+        const fwd = req.headers['x-forwarded-for'] || '';
+        const first = typeof fwd === 'string' ? fwd.split(',')[0].trim() : '';
+        if (first) return first;
+    }
+    return remoteAddr || 'unknown';
+}
+
 // Rate limit: max 5 submissions per IP per hour
 const _feedbackBuckets = new Map();
 const _FEEDBACK_LIMIT = 5;
 const _FEEDBACK_WINDOW_MS = 60 * 60 * 1000;
 function _checkFeedbackRateLimit(ip) {
     const now = Date.now();
+    if (_feedbackBuckets.size > 500) {
+        for (const [k, v] of _feedbackBuckets) {
+            if (now > v.resetAt) _feedbackBuckets.delete(k);
+        }
+    }
     const b = _feedbackBuckets.get(ip);
     if (!b || now > b.resetAt) {
         _feedbackBuckets.set(ip, { count: 1, resetAt: now + _FEEDBACK_WINDOW_MS });
@@ -1796,8 +1997,7 @@ function _checkFeedbackRateLimit(ip) {
 
 app.post('/api/feedback/suggest', (req, res) => {
     try {
-        const fwd = req.headers['x-forwarded-for'] || '';
-        const ip = (typeof fwd === 'string' ? fwd.split(',')[0].trim() : '') || req.socket.remoteAddress || 'unknown';
+        const ip = _getTrustedClientIp(req);
         const ua = String(req.headers['user-agent'] || '').slice(0, 500);
 
         if (!_checkFeedbackRateLimit(ip)) {
@@ -1864,7 +2064,10 @@ function _setSessionCookie(res, token, maxAgeSec = COOKIE_REMEMBER_AGE) {
     else res.setHeader('Set-Cookie', next);
 }
 function _clearSessionCookie(res) {
-    res.setHeader('Set-Cookie', `${COOKIE_NAME}=; Path=/; HttpOnly; Max-Age=0; SameSite=Lax`);
+    const isProd = process.env.NODE_ENV === 'production';
+    const flags = [`${COOKIE_NAME}=`, 'Path=/', 'HttpOnly', 'Max-Age=0', 'SameSite=Lax'];
+    if (isProd) flags.push('Secure');
+    res.setHeader('Set-Cookie', flags.join('; '));
 }
 function _readCookie(req, name) {
     const cookies = req.headers.cookie || '';
@@ -1885,6 +2088,11 @@ function requireAuth(req, res, next) {
 const _authBuckets = new Map();
 function _checkAuthRateLimit(ip) {
     const now = Date.now();
+    if (_authBuckets.size > 500) {
+        for (const [k, v] of _authBuckets) {
+            if (now > v.resetAt) _authBuckets.delete(k);
+        }
+    }
     const b = _authBuckets.get(ip);
     if (!b || now > b.resetAt) {
         _authBuckets.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
@@ -1897,8 +2105,7 @@ function _checkAuthRateLimit(ip) {
 
 app.post('/api/auth/signup', async (req, res) => {
     try {
-        const fwd = req.headers['x-forwarded-for'] || '';
-        const ip = (typeof fwd === 'string' ? fwd.split(',')[0].trim() : '') || req.socket.remoteAddress || 'unknown';
+        const ip = _getTrustedClientIp(req);
         if (!_checkAuthRateLimit(ip)) {
             return res.status(429).json({ ok: false, error: 'rate_limit' });
         }
@@ -1946,8 +2153,7 @@ app.post('/api/auth/verify-email', (req, res) => {
 
 app.post('/api/auth/resend-verify', requireAuth, async (req, res) => {
     try {
-        const fwd = req.headers['x-forwarded-for'] || '';
-        const ip = (typeof fwd === 'string' ? fwd.split(',')[0].trim() : '') || req.socket.remoteAddress || 'unknown';
+        const ip = _getTrustedClientIp(req);
         if (!_checkAuthRateLimit(ip)) {
             return res.status(429).json({ ok: false, error: 'rate_limit' });
         }
@@ -1979,8 +2185,7 @@ app.post('/api/auth/resend-verify', requireAuth, async (req, res) => {
 // ─── Password reset ───────────────────────────────────────────────────────
 app.post('/api/auth/forgot-password', async (req, res) => {
     try {
-        const fwd = req.headers['x-forwarded-for'] || '';
-        const ip = (typeof fwd === 'string' ? fwd.split(',')[0].trim() : '') || req.socket.remoteAddress || 'unknown';
+        const ip = _getTrustedClientIp(req);
         if (!_checkAuthRateLimit(ip)) {
             return res.status(429).json({ ok: false, error: 'rate_limit' });
         }
@@ -2020,8 +2225,7 @@ app.post('/api/auth/reset-password', async (req, res) => {
 
 app.post('/api/auth/login', async (req, res) => {
     try {
-        const fwd = req.headers['x-forwarded-for'] || '';
-        const ip = (typeof fwd === 'string' ? fwd.split(',')[0].trim() : '') || req.socket.remoteAddress || 'unknown';
+        const ip = _getTrustedClientIp(req);
         if (!_checkAuthRateLimit(ip)) {
             return res.status(429).json({ ok: false, error: 'rate_limit' });
         }
@@ -2294,7 +2498,11 @@ app.get('/api/desktop/me', requireDeviceToken, (req, res) => {
 // Quota check (no logging — call BEFORE upload)
 app.post('/api/quota/check', requireDeviceToken, (req, res) => {
     const requested = Math.max(1, Math.min(100, parseInt(req.body?.requested, 10) || 1));
-    const result = desktopLink.checkQuotaForBatch(req.deviceUser.id, req.deviceUser.plan, requested);
+    const fileType = String(req.body?.file_type || '').toLowerCase() || null;
+    const result = desktopLink.checkQuotaForBatch(req.deviceUser.id, req.deviceUser.plan, requested, fileType);
+    if (result.reason === 'free_step_only') {
+        return res.status(403).json({ ok: false, error: 'free_step_only', ...result });
+    }
     return res.json({ ok: true, ...result });
 });
 
@@ -2326,7 +2534,10 @@ app.post('/api/quota/log', requireDeviceToken, (req, res) => {
             return res.status(400).json({ ok: false, error: 'pdf_must_be_single_page' });
         }
         // Re-check quota at log time (defense-in-depth — desktop could be tampered)
-        const pre = desktopLink.checkQuotaForBatch(req.deviceUser.id, req.deviceUser.plan, 1);
+        const pre = desktopLink.checkQuotaForBatch(req.deviceUser.id, req.deviceUser.plan, 1, file_type);
+        if (pre.reason === 'free_step_only') {
+            return res.status(403).json({ ok: false, error: 'free_step_only', ...pre });
+        }
         if (!pre.allowed) {
             return res.status(429).json({ ok: false, error: 'quota_exceeded', ...pre });
         }
@@ -2340,7 +2551,10 @@ app.post('/api/quota/log', requireDeviceToken, (req, res) => {
         });
         return res.json({ ok: true, quota: status });
     } catch (err) {
-        const known = ['invalid_file_type'];
+        if (err.message === 'quota_exceeded') {
+            return res.status(429).json({ ok: false, error: 'quota_exceeded', ...(err.quota || {}) });
+        }
+        const known = ['invalid_file_type', 'free_step_only'];
         const status = known.includes(err.message) ? 400 : 500;
         return res.status(status).json({ ok: false, error: err.message || 'log_failed' });
     }
@@ -2411,8 +2625,14 @@ app.post('/api/ai/proxy/analyze', requireDeviceToken, async (req, res) => {
         responseData._provider  = result.engine;
         responseData._model     = result.model;
         responseData._via_proxy = true;
+        // Never expose the company's shared secret. The UI only needs to know
+        // that this request used the package key rather than a personal key.
+        responseData._keyMasked = 'Shared Key';
+        responseData._keyIndex  = 1;
+        responseData._keyCount  = 1;
+        responseData._keyType   = 'shared';
 
-        // Log usage (counts toward daily quota + flagged via_proxy=1)
+        // Log usage (counts toward the plan quota window + flagged via_proxy=1)
         try {
             const fileType = (bodyFileType || _detectFileTypeFromPayload(geminiPayload) || 'jpg').toLowerCase();
             desktopLink.logUsage({
@@ -2535,7 +2755,7 @@ app.post('/api/account/devices/:id/revoke', requireAuth, (req, res) => {
     return res.json({ ok: true, revoked: changes > 0 });
 });
 
-// User-side: today's quota status (for /account UI).
+// User-side: current quota-window status (Free=calendar month, Monthly=day).
 // If any of the user's devices has reported a valid license.dat, return that
 // instead of the Free counter (so the page reflects the actual access level).
 app.get('/api/account/quota', requireAuth, (req, res) => {
@@ -2619,9 +2839,15 @@ app.post('/api/order/create', requireAuth, (req, res) => {
             const code = err.code === 'LIMIT_FILE_SIZE' ? 'slip_too_large' : 'slip_upload_failed';
             return res.status(400).json({ ok: false, error: code, message: err.message });
         }
+        const cleanupUploadedSlip = () => {
+            if (req.file?.path) {
+                try { fs.unlinkSync(req.file.path); } catch (_) {}
+            }
+        };
         try {
             const plan = String(req.body?.plan || '').toLowerCase();
             if (!orderManager.isValidPlan(plan)) {
+                cleanupUploadedSlip();
                 return res.status(400).json({ ok: false, error: 'invalid_plan' });
             }
             const paymentRef = req.body?.payment_ref || null;
@@ -2658,6 +2884,7 @@ app.post('/api/order/create', requireAuth, (req, res) => {
 
             return res.json({ ok: true, order });
         } catch (e) {
+            cleanupUploadedSlip();
             console.error('[order/create] failed:', e.message);
             return res.status(400).json({ ok: false, error: e.message || 'create_failed' });
         }
@@ -2904,8 +3131,14 @@ app.get('/api/account/license-dat', requireAuth, (req, res) => {
 
 // Admin-only listing (require simple token from env)
 app.get('/api/feedback/list', (req, res) => {
-    const token = req.headers['x-admin-token'] || req.query.token;
-    if (!process.env.FEEDBACK_ADMIN_TOKEN || token !== process.env.FEEDBACK_ADMIN_TOKEN) {
+    const expected = String(process.env.FEEDBACK_ADMIN_TOKEN || '');
+    const supplied = String(req.headers['x-admin-token'] || req.query.token || '');
+    const expectedBuf = Buffer.from(expected, 'utf8');
+    const suppliedBuf = Buffer.from(supplied, 'utf8');
+    const valid = expectedBuf.length > 0
+        && expectedBuf.length === suppliedBuf.length
+        && require('crypto').timingSafeEqual(expectedBuf, suppliedBuf);
+    if (!valid) {
         return res.status(401).json({ ok: false, error: 'unauthorized' });
     }
     const limit = Math.min(500, parseInt(req.query.limit, 10) || 100);
@@ -2919,22 +3152,50 @@ app.get('/api/feedback/list', (req, res) => {
 
 // ── Catch-all proxy: forward remaining /api/* to Flask backend ─────────────
 // (must come AFTER all explicit /api/* routes above)
-app.all('/api/*', (req, res) => {
+app.all('/api/*', _requireLoopbackRequest, (req, res) => {
     const flaskPort = parseInt(process.env.FLASK_PORT || '5002', 10);
+    const headers = { ...req.headers, host: `127.0.0.1:${flaskPort}` };
+    let preParsedBody = null;
+    if (req.readableEnded && req.method !== 'GET' && req.method !== 'HEAD' && req.body !== undefined) {
+        const ct = String(req.headers['content-type'] || '').toLowerCase();
+        if (ct.includes('application/json')) {
+            preParsedBody = Buffer.from(JSON.stringify(req.body), 'utf8');
+            headers['content-length'] = String(preParsedBody.length);
+            delete headers['transfer-encoding'];
+        } else if (ct.includes('application/x-www-form-urlencoded') && typeof req.body === 'object') {
+            preParsedBody = Buffer.from(new URLSearchParams(req.body).toString(), 'utf8');
+            headers['content-length'] = String(preParsedBody.length);
+            delete headers['transfer-encoding'];
+        }
+    }
     const options = {
         hostname: '127.0.0.1',
         port: flaskPort,
         path: req.url,
         method: req.method,
-        headers: { ...req.headers, host: `127.0.0.1:${flaskPort}` },
+        headers,
     };
     const proxy = http.request(options, (flaskRes) => {
-        res.status(flaskRes.statusCode);
-        Object.entries(flaskRes.headers).forEach(([k, v]) => { try { res.setHeader(k, v); } catch (_) {} });
+        if (!res.headersSent) {
+            res.status(flaskRes.statusCode);
+            Object.entries(flaskRes.headers).forEach(([k, v]) => { try { res.setHeader(k, v); } catch (_) {} });
+        }
         flaskRes.pipe(res, { end: true });
     });
-    proxy.on('error', () => res.status(502).json({ ok: false, error: 'Flask backend unavailable' }));
-    req.pipe(proxy, { end: true });
+    proxy.on('error', () => {
+        if (!res.headersSent) {
+            res.status(502).json({ ok: false, error: 'Flask backend unavailable' });
+        } else {
+            try { res.end(); } catch (_) {}
+        }
+    });
+    req.on('aborted', () => { try { proxy.destroy(); } catch (_) {} });
+    res.on('close', () => { if (!res.writableEnded) { try { proxy.destroy(); } catch (_) {} } });
+    if (preParsedBody !== null) {
+        proxy.end(preParsedBody);
+    } else {
+        req.pipe(proxy, { end: true });
+    }
 });
 
 // Start the server
@@ -2942,7 +3203,7 @@ app.all('/api/*', (req, res) => {
 // In that case, Electron already manages the Python backend — skip Flask auto-start.
 const _startedByElectron = (typeof process.versions.electron !== 'undefined') || (require.main !== module);
 
-const _expressServer = app.listen(PORT, () => {
+const _expressServer = app.listen(PORT, '127.0.0.1', () => {
     console.log(`[server] Express running on http://localhost:${PORT}`);
     // SKIP_FLASK=1 → don't try to start Python Flask backend (e.g. on VPS where OCC isn't installed).
     // Useful for marketing-site backend that only needs feedback/auth/license endpoints.

@@ -1,11 +1,36 @@
-const { app, BrowserWindow, nativeImage, ipcMain, shell, dialog, Tray, Menu, session, clipboard } = require('electron');
+const { app, BrowserWindow, nativeImage, ipcMain: rawIpcMain, shell, dialog, Tray, Menu, session, clipboard } = require('electron');
+const { prepareRichClipboard } = require('../lib/richClipboard');
 const fs = require('fs');
 const net = require('net');
-const { spawn, exec } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const path = require('path');
 const licenseManager = require('./licenseManager');
 const webAuth = require('./webAuth');
 const webSession = require('./webSession');
+const { isTrustedRenderer } = require('./rendererTrust');
+const applicationUrl = () => (!app.isPackaged && process.env.APP_URL) || `http://localhost:${process.env.PORT || 5000}/`;
+const ipcMain = {
+  removeHandler: channel => rawIpcMain.removeHandler(channel),
+  handle(channel, handler) {
+    rawIpcMain.handle(channel, (event, ...args) => {
+      if (!isTrustedRenderer(event, { main: mainWin?.webContents, activation: activationWin?.webContents,
+        origin: applicationUrl(), activationPath: path.join(__dirname, 'activation.html') })) {
+        throw new Error('UNTRUSTED_RENDERER');
+      }
+      if (event.sender === activationWin?.webContents && !/^(web-auth:|compute-hardware-id$|validate-license$|get-license-path$|import-license$|launch-main-window$|copy-to-clipboard$)/.test(channel)) {
+        throw new Error('ACTIVATION_OPERATION_NOT_ALLOWED');
+      }
+      return handler(event, ...args);
+    });
+  }
+};
+const { registerPartLibraryIpc } = require('./partLibraryService');
+const {
+  appendMainExcelRow,
+  resolveMainExcelSessionSheet,
+  serializeExcelFileWrite,
+  writeExcelWorkbookSafely
+} = require('../lib/mainExcelExport');
 
 // Safety net — suppress the native JavaScript error dialog for known-benign
 // conditions like EADDRINUSE (port 5000 already in use from a prior instance
@@ -23,7 +48,110 @@ process.on('unhandledRejection', (reason) => {
     console.error('[main] unhandledRejection:', reason);
 });
 
+let mainWin = null;
+let webSessionMonitorTimer = null;
+let partLibraryRegistration = null;
+let sessionCheckInFlight = null;
+let sessionSuspended = false;
+let activationDismissedWhileSuspended = false;
+
+function currentSessionIdentity() {
+  try {
+    const session = webSession.loadSession();
+    return session?.token ? `${session.token}\n${session.hardware_id || ''}` : '';
+  } catch (_) { return ''; }
+}
+
+async function enforceWebsiteBackedSession() {
+  if (sessionCheckInFlight) return sessionCheckInFlight;
+  const pending = checkWebsiteBackedSession().finally(() => {
+    if (sessionCheckInFlight === pending) sessionCheckInFlight = null;
+  });
+  sessionCheckInFlight = pending;
+  return sessionCheckInFlight;
+}
+
+async function checkWebsiteBackedSession() {
+  // A valid offline license is intentionally independent from the website.
+  const offline = (() => { try { return licenseManager.validateLicense(); } catch { return null; } })();
+  if (offline && offline.ok) { resumePreservedWindow(); return true; }
+
+  const identity = currentSessionIdentity();
+  let me = await webAuth.me().catch(() => ({ ok: false, transient: true, error: 'website_unreachable' }));
+  if (currentSessionIdentity() !== identity) return false;
+  if (me?.transient) {
+    // Retry read-only validation once; never retry mutations or trust a cached token.
+    me = await webAuth.me().catch(() => ({ ok: false, transient: true, error: 'website_unreachable' }));
+    if (currentSessionIdentity() !== identity) return false;
+  }
+  if (me && me.ok) { resumePreservedWindow(); return true; }
+  if (me && me.revoked) {
+    try { webSession.clearSession(); } catch {}
+  }
+
+  // Suspend access without destroying the renderer and its unsaved drawings.
+  // Online plans remain locked until the server (or an offline license) validates.
+  const firstFailure = !sessionSuspended;
+  sessionSuspended = true;
+  if (!activationDismissedWhileSuspended) createActivationWindow();
+  if (mainWin && !mainWin.isDestroyed()) mainWin.hide();
+  if (firstFailure) dialog.showMessageBox({
+    type: 'warning',
+    title: 'ต้องเชื่อมต่อบัญชีเว็บไซต์',
+    message: 'แพ็กเกจ Free และ Monthly ต้องตรวจสอบสถานะกับเว็บไซต์ตลอดการใช้งาน\n\nงานที่เปิดอยู่ยังเก็บไว้ กรุณาเชื่อมต่ออินเทอร์เน็ตหรือเข้าสู่ระบบอีกครั้ง โปรแกรมจะกลับสู่งานเดิมหลังตรวจสอบสำเร็จ',
+  }).catch(() => {});
+  return false;
+}
+
+function resumePreservedWindow() {
+  if (!sessionSuspended) return;
+  sessionSuspended = false;
+  activationDismissedWhileSuspended = false;
+  if (mainWin && !mainWin.isDestroyed()) {
+    if (activationWin && !activationWin.isDestroyed()) activationWin.close();
+    mainWin.show();
+  }
+}
+
+function restrictWindowNavigation(win, allowedUrl) {
+  win.webContents.on('will-navigate', (event, url) => {
+    try { if (new URL(url).origin === new URL(allowedUrl).origin && !url.startsWith('file:')) return; } catch (_) {}
+    if (url !== allowedUrl) event.preventDefault();
+  });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//i.test(url)) shell.openExternal(url).catch(() => {});
+    return { action: 'deny' };
+  });
+}
+
+function startWebSessionMonitor(win) {
+  if (webSessionMonitorTimer) clearInterval(webSessionMonitorTimer);
+  webSessionMonitorTimer = setInterval(() => {
+    enforceWebsiteBackedSession().catch(() => {});
+  }, 30 * 1000);
+  webSessionMonitorTimer.unref?.();
+  win.on('focus', () => { enforceWebsiteBackedSession().catch(() => {}); });
+}
+
+function focusAuthorizedWindow() {
+  const target = sessionSuspended ? createActivationWindow()
+    : (mainWin && !mainWin.isDestroyed()) ? mainWin : activationWin;
+  if (target && !target.isDestroyed()) {
+    if (target.isMinimized()) target.restore();
+    target.show();
+    target.focus();
+  }
+}
+
 function createWindow() {
+  if (mainWin && !mainWin.isDestroyed()) {
+    sessionSuspended = false;
+    activationDismissedWhileSuspended = false;
+    if (mainWin.isMinimized()) mainWin.restore();
+    mainWin.show();
+    mainWin.focus();
+    return mainWin;
+  }
   const iconPath = path.join(__dirname, '..', 'assets', 'icons', 'app.ico');
   const win = new BrowserWindow({
     width: 1280,
@@ -32,32 +160,58 @@ function createWindow() {
     minHeight: 640,
     useContentSize: true,  // dimensions refer to web content area, not OS chrome
     icon: nativeImage.createFromPath(iconPath),
-    title: 'CNC Costify AI V5.14',
+    title: 'CNC Costify AI V6.02',
     autoHideMenuBar: true,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js')
+      preload: path.join(__dirname, 'preload.js'),
+      // Keep STEP/PDF/AI batches and their progress moving when the main
+      // window is minimized or covered by another application.
+      backgroundThrottling: false
     }
   });
 
-  // Always load via Express server (handles all routes: /, /aey, /api/*)
-  const appUrl = process.env.APP_URL || `http://localhost:${process.env.PORT || 5000}/`;
+  // Packaged builds only load the Express server owned by this process.
+  // APP_URL is an explicit development override and is ignored in production.
+  const appUrl = (!app.isPackaged && process.env.APP_URL)
+    || `http://localhost:${process.env.PORT || 5000}/`;
+  restrictWindowNavigation(win, appUrl);
   win.loadURL(appUrl);
+  mainWin = win;
+  win.on('closed', () => {
+    if (mainWin === win) mainWin = null;
+    if (webSessionMonitorTimer) {
+      clearInterval(webSessionMonitorTimer);
+      webSessionMonitorTimer = null;
+    }
+  });
+  startWebSessionMonitor(win);
+  return win;
 }
 
 // ── Start bundled Express server (serves all HTML + proxies /api/* to Python) ──
 let expressStarted = false;
 async function startExpressServer() {
   if (expressStarted) return true;
-  expressStarted = true;
+
+  // Development may deliberately point at a separately managed local server.
+  // Packaged builds never reuse an unknown process on the application port.
+  if (!app.isPackaged && process.env.APP_URL) {
+    expressStarted = true;
+    console.log(`[Express] Development APP_URL override: ${process.env.APP_URL}`);
+    return true;
+  }
 
   const port = parseInt(process.env.PORT || '5000', 10);
 
-  // If port 5000 is already serving (leftover process from a previous run,
-  // or a dev-mode server, or a pre-spawned backend), just reuse it — don't
-  // try to start another Express or we'll hit EADDRINUSE.
+  // Reusing an arbitrary localhost process would let stale or malicious content
+  // become the owner of the privileged desktop window. Fail closed instead.
   if (await isPortOpen(port)) {
-    console.log(`[Express] Port ${port} already in use — reusing existing server`);
-    return true;
+    console.error(`[Express] Refusing to reuse occupied application port ${port}`);
+    if (!global.hasShownExpressPortErrorDialog) {
+      global.hasShownExpressPortErrorDialog = true;
+      dialog.showErrorBox('พอร์ตโปรแกรมถูกใช้งาน', `พอร์ต ${port} ถูกใช้งานโดยโปรแกรมอื่น เพื่อความปลอดภัย CNC Costify AI จะไม่เปิดหน้าหลักจากบริการที่ไม่ทราบที่มา\n\nกรุณาปิดโปรแกรมที่ใช้พอร์ตนี้ แล้วลองเปิด CNC Costify AI อีกครั้ง`);
+    }
+    return false;
   }
 
   // In packaged mode → Python EXE listens on 5001; tell server.js to proxy there
@@ -75,10 +229,13 @@ async function startExpressServer() {
   // Wait up to 10 s for port 5000 to open
   const deadline = Date.now() + 10000;
   while (Date.now() < deadline) {
-    if (await isPortOpen(port)) return true;
+    if (await isPortOpen(port)) {
+      expressStarted = true;
+      return true;
+    }
     await new Promise(r => setTimeout(r, 150));
   }
-  console.warn('[Express] Server did not open port in time — loading anyway');
+  console.warn('[Express] Server did not open port in time — main window remains closed');
   return false;
 }
 
@@ -86,6 +243,12 @@ async function startExpressServer() {
 let activationWin = null;
 let tray = null;
 function createActivationWindow() {
+  activationDismissedWhileSuspended = false;
+  if (activationWin && !activationWin.isDestroyed()) {
+    if (activationWin.isMinimized()) activationWin.restore();
+    activationWin.focus();
+    return activationWin;
+  }
   const iconPath = path.join(__dirname, '..', 'assets', 'icons', 'app.ico');
   activationWin = new BrowserWindow({
     width: 1024,
@@ -93,15 +256,20 @@ function createActivationWindow() {
     resizable: true,
     alwaysOnTop: false,
     icon: nativeImage.createFromPath(iconPath),
-    title: 'Activation – CNC Costify AI V5.14',
+    title: 'Activation – CNC Costify AI V6.02',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js')
     }
   });
   const htmlPath = path.join(__dirname, 'activation.html');
+  restrictWindowNavigation(activationWin, require('url').pathToFileURL(htmlPath).href);
   activationWin.loadFile(htmlPath);
-  activationWin.on('closed', () => { activationWin = null; });
+  activationWin.on('closed', () => {
+    activationWin = null;
+    if (sessionSuspended) activationDismissedWhileSuspended = true;
+  });
+  return activationWin;
 }
 
 // Ensure proper taskbar icon on Windows
@@ -162,10 +330,46 @@ async function waitForBackendReady(port = 5001, timeoutMs = 45000) {
   return false;
 }
 
+let lastBackendLaunchAt = 0;
+const BACKEND_LAUNCH_COOLDOWN_MS = 30000;
+let ownedBackendChild = null;
+let ownedBackendPid = null;
+let licenseReportDelayTimer = null;
+let licenseReportIntervalTimer = null;
+
+function stopOwnedBackendProcess() {
+  const pid = ownedBackendPid || (ownedBackendChild && ownedBackendChild.pid) || null;
+  ownedBackendChild = null;
+  ownedBackendPid = null;
+  if (!pid) return;
+  try {
+    if (process.platform === 'win32') {
+      spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+        windowsHide: true,
+        stdio: 'ignore',
+        timeout: 4000,
+      });
+    } else {
+      process.kill(pid, 'SIGTERM');
+    }
+  } catch (_) {}
+}
+
 async function startBackendIfNeeded() {
   const port = 5001;
   // If health OK, nothing to do
-  if (await checkBackendHealth(port)) return;
+  if (await checkBackendHealth(port)) return true;
+  // A large XCAF/STEP request can temporarily delay the Flask health route
+  // while the backend still owns the port and is doing valid work. Never
+  // launch another PyInstaller backend into an occupied port.
+  if (await isPortOpen(port)) return true;
+
+  // PyInstaller OneFile can spend 10–20 seconds extracting before health is
+  // available. Do not spawn another copy while the first launch is still in
+  // that startup window.
+  const now = Date.now();
+  if (now - lastBackendLaunchAt < BACKEND_LAUNCH_COOLDOWN_MS) return false;
+  lastBackendLaunchAt = now;
 
   // In packaged mode, ensure embedded Python runtime exists before spawning EXE
   try {
@@ -179,27 +383,43 @@ async function startBackendIfNeeded() {
   const serverPy = path.join(projectRoot, 'server.py');
 
   try {
+    let child = null;
     if (fs.existsSync(exePath)) {
-      const child = spawn(exePath, [], {
-        detached: true,
+      child = spawn(exePath, [], {
+        detached: false,
         stdio: 'ignore',
         windowsHide: true,
         cwd: app.isPackaged ? process.resourcesPath : projectRoot
       });
-      child.unref();
     } else if (!app.isPackaged && fs.existsSync(serverPy)) {
       // Dev fallback: start Python Flask directly
-      const child = spawn(process.platform === 'win32' ? 'python' : 'python3', [serverPy], {
+      child = spawn(process.platform === 'win32' ? 'python' : 'python3', [serverPy], {
         cwd: projectRoot,
-        detached: true,
+        detached: false,
         stdio: 'ignore',
         windowsHide: true
       });
-      child.unref();
     } else {
       console.error('Backend not found: missing EXE in resources and server.py');
     }
+    if (child && child.pid) {
+      ownedBackendChild = child;
+      ownedBackendPid = child.pid;
+      child.once('exit', () => {
+        if (ownedBackendChild === child) {
+          ownedBackendChild = null;
+          ownedBackendPid = null;
+        }
+      });
+      child.once('error', () => {
+        if (ownedBackendChild === child) {
+          ownedBackendChild = null;
+          ownedBackendPid = null;
+        }
+      });
+    }
   } catch (e) {
+    lastBackendLaunchAt = 0;
     console.error('Failed to start backend:', e);
   }
 
@@ -219,6 +439,7 @@ async function startBackendIfNeeded() {
       }
     }
   }
+  return ready;
 }
 
 // Helper for logging retries
@@ -321,17 +542,19 @@ async function verifyBackendRuntime() {
 
 // --- Backend auto-restart & backoff monitor ---
 const backendMonitor = {
-  state: 'starting', // 'starting' | 'online' | 'offline' | 'restarting' | 'backoff'
+  state: 'starting', // 'starting' | 'online' | 'busy' | 'offline' | 'restarting' | 'backoff'
   attempt: 0,
   maxAttempts: 6,
   nextDelayMs: 0,
   pollTimer: null,
   backoffTimer: null,
+  pollInFlight: false,
 };
 
 function broadcastBackendState() {
   const payload = {
     state: backendMonitor.state,
+    port: 5001,
     attempt: backendMonitor.attempt,
     maxAttempts: backendMonitor.maxAttempts,
     nextDelayMs: backendMonitor.nextDelayMs,
@@ -364,14 +587,23 @@ function scheduleBackendRestart() {
   broadcastBackendState();
   if (backendMonitor.backoffTimer) { try { clearTimeout(backendMonitor.backoffTimer); } catch {} }
   backendMonitor.backoffTimer = setTimeout(async () => {
+    backendMonitor.backoffTimer = null;
     backendMonitor.state = 'restarting';
     broadcastBackendState();
+    let started = false;
     try {
-      if (await verifyBackendRuntime()) {
-        // Fire-and-forget; readiness will be detected by poll
-        startBackendIfNeeded().catch(() => {});
-      }
+      // The packaged backend is a PyInstaller OneFile EXE. Its Python DLLs are
+      // extracted to a temporary _MEI directory only after spawn, so checking
+      // for unpacked DLLs under resources before restart can never succeed.
+      // Retry the same safe launcher used at startup and let the health poll
+      // detect readiness.
+      started = !!(await startBackendIfNeeded());
     } catch {}
+    if (!started && backendMonitor.state === 'restarting') {
+      backendMonitor.state = 'offline';
+      broadcastBackendState();
+      scheduleBackendRestart();
+    }
   }, delay);
 }
 
@@ -383,6 +615,17 @@ function initBackendMonitor() {
   broadcastBackendState();
   if (backendMonitor.pollTimer) { try { clearInterval(backendMonitor.pollTimer); } catch {} }
   backendMonitor.pollTimer = setInterval(async () => {
+    if (backendMonitor.pollInFlight) return;
+    backendMonitor.pollInFlight = true;
+    try {
+      await runBackendMonitorTick();
+    } finally {
+      backendMonitor.pollInFlight = false;
+    }
+  }, 3000);
+}
+
+async function runBackendMonitorTick() {
     let healthy = false;
     try { healthy = await checkBackendHealth(5001); } catch {}
     if (healthy) {
@@ -394,8 +637,20 @@ function initBackendMonitor() {
       }
       return;
     }
+    // Port open + health delayed means the existing backend is occupied by a
+    // CPU-heavy STEP/XCAF request. Report busy and do not spawn duplicates.
+    let portOpen = false;
+    try { portOpen = await isPortOpen(5001); } catch {}
+    if (portOpen) {
+      if (backendMonitor.state !== 'busy') {
+        backendMonitor.state = 'busy';
+        backendMonitor.nextDelayMs = 0;
+        broadcastBackendState();
+      }
+      return;
+    }
     // unhealthy
-    if (backendMonitor.state === 'online') {
+    if (backendMonitor.state === 'online' || backendMonitor.state === 'busy') {
       // Transition from online -> offline
       backendMonitor.state = 'offline';
       broadcastBackendState();
@@ -411,7 +666,6 @@ function initBackendMonitor() {
     if (backendMonitor.state === 'offline') {
       scheduleBackendRestart();
     }
-  }, 3000);
 }
 
 // Ensure single instance to avoid duplicate windows and dialogs
@@ -419,18 +673,48 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    const win = BrowserWindow.getAllWindows()[0];
-    if (win) {
-      if (win.isMinimized()) win.restore();
-      win.focus();
-    }
-  });
+  app.on('second-instance', focusAuthorizedWindow);
 
   // Guard to prevent repeated error dialogs per session
   global.hasShownBackendErrorDialog = false;
 
   app.whenReady().then(async () => {
+    const { createMisumiChromeBridge } = require('./misumiChromeBridge');
+    const { extensionId } = require('./misumiExtensionId.json');
+    const misumiBridge = createMisumiChromeBridge({extensionId, openChrome: async url => {
+      const candidates = [process.env.PROGRAMFILES,process.env['PROGRAMFILES(X86)'],process.env.LOCALAPPDATA].filter(Boolean).map(base=>path.join(base,'Google','Chrome','Application','chrome.exe'));
+      const chrome = candidates.find(file=>require('fs').existsSync(file));
+      if (!chrome) throw new Error('Chrome not installed');
+      const child = require('child_process').spawn(chrome,[url],{detached:true,stdio:'ignore',windowsHide:true});
+      child.on('error',()=>{});child.unref();
+    }});
+    app.once('before-quit',()=>{misumiBridge.close();});
+    ipcMain.handle('misumi:lookup', async (event, payload) => {
+      const origin = (!app.isPackaged && process.env.APP_URL) || `http://localhost:${process.env.PORT || 5000}/`;
+      const { isTrustedPartLibraryEvent } = require('./partLibraryService');
+      if (!isTrustedPartLibraryEvent(event, mainWin?.webContents, new URL(origin).origin)) return {status:'unavailable'};
+      return misumiBridge.lookup(payload);
+    });
+
+    // Register the local-only Part Library before any renderer is created.
+    // All database and backup paths stay inside the main process.
+    try {
+      partLibraryRegistration = registerPartLibraryIpc({
+        ipcMain,
+        dialog,
+        app,
+        projectRoot: path.join(__dirname, '..'),
+        getTrustedWebContents: () => (mainWin && !mainWin.isDestroyed() ? mainWin.webContents : null),
+        getTrustedOrigin: () => {
+          const raw = (!app.isPackaged && process.env.APP_URL)
+            || `http://localhost:${process.env.PORT || 5000}/`;
+          try { return new URL(raw).origin; } catch (_) { return 'http://localhost:5000'; }
+        },
+      });
+    } catch (error) {
+      console.error('[part-library] Initialization failed:', error && error.stack ? error.stack : error);
+    }
+
     // Allow microphone access for the renderer (Electron packaged app)
     try {
       session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
@@ -537,15 +821,18 @@ if (!gotLock) {
         }
       } catch (_) {}
     }
-    setTimeout(_reportLicenseNow, 3000);
-    setInterval(_reportLicenseNow, 5 * 60 * 1000).unref?.();
+    licenseReportDelayTimer = setTimeout(_reportLicenseNow, 3000);
+    licenseReportDelayTimer.unref?.();
+    licenseReportIntervalTimer = setInterval(_reportLicenseNow, 5 * 60 * 1000);
+    licenseReportIntervalTimer.unref?.();
 
-    if (postInstall) {
-      // Always show Activation first on newly installed/updated version
+    if (postInstall && !licenseOk) {
+      // A fresh Free/Monthly user signs in with the website.  license.dat is
+      // only the offline path for Yearly/Lifetime customers.
       dialog.showMessageBox({
         type: 'info',
-        title: 'ติดตั้งเสร็จ — ต้องลงทะเบียนก่อนใช้งาน',
-        message: 'โปรดลงทะเบียนหรือเปิดการใช้งานด้วยไฟล์ license.dat ก่อนเข้าใช้งานระบบ',
+        title: 'ติดตั้งเสร็จ — เชื่อมบัญชีเพื่อเริ่มใช้งาน',
+        message: 'แพ็กเกจ Free ให้สมัครหรือเข้าสู่ระบบด้วยบัญชีเว็บไซต์ได้ทันที ไม่ต้องขอรหัสหรือไฟล์ license.dat\n\nไฟล์ license.dat ใช้เฉพาะแพ็กเกจ Yearly/Lifetime ที่ต้องการใช้งานออฟไลน์',
       }).catch(() => {});
       // Start Express so activation page can still call API if needed
       startExpressServer().catch(() => {});
@@ -555,7 +842,7 @@ if (!gotLock) {
       dialog.showMessageBox({
         type: 'info',
         title: 'ต้องลงทะเบียนก่อนใช้งาน',
-        message: 'โปรดลงทะเบียนหรือเปิดการใช้งานด้วยไฟล์ license.dat ก่อนเข้าใช้งานระบบ',
+        message: 'แพ็กเกจ Free ให้เข้าสู่ระบบด้วยบัญชีเว็บไซต์ได้ทันที ไม่ต้องขอรหัสหรือไฟล์ license.dat\n\nกรุณาเชื่อมต่ออินเทอร์เน็ตแล้วเข้าสู่ระบบ',
       }).catch(() => {});
       startExpressServer().catch(() => {});
       createActivationWindow();
@@ -563,9 +850,10 @@ if (!gotLock) {
       // Start Python backend (non-blocking — app shows loading state while it starts)
       startBackendIfNeeded().catch(() => {});
       // Start Express server and wait until ready, then open window
-      await startExpressServer();
-      createWindow();
-      initBackendMonitor();
+      if (await startExpressServer()) {
+        createWindow();
+        initBackendMonitor();
+      }
     }
 
     // สร้างไอคอนถาดระบบเพื่อให้ผู้ใช้เปิดโปรแกรมเอง
@@ -574,12 +862,12 @@ if (!gotLock) {
       tray = new Tray(nativeImage.createFromPath(trayIcon));
       tray.setToolTip('CNC Costify AI');
       const menu = Menu.buildFromTemplate([
-        { label: 'Open App', click: () => createWindow() },
+        { label: 'Open App', click: focusAuthorizedWindow },
         { type: 'separator' },
         { label: 'Quit', click: () => app.quit() }
       ]);
       tray.setContextMenu(menu);
-      tray.on('click', () => createWindow());
+      tray.on('click', focusAuthorizedWindow);
     } catch (_) {}
 
     // ไม่เปิดหน้าต่างอัตโนมัติเมื่อแอปถูก activate (เช่น คลิก Dock/Taskbar)
@@ -593,11 +881,29 @@ app.on('window-all-closed', function () {
   if (process.platform !== 'darwin') app.quit();
 });
 
+app.on('before-quit', () => {
+  if (backendMonitor.pollTimer) { try { clearInterval(backendMonitor.pollTimer); } catch (_) {} backendMonitor.pollTimer = null; }
+  if (backendMonitor.backoffTimer) { try { clearTimeout(backendMonitor.backoffTimer); } catch (_) {} backendMonitor.backoffTimer = null; }
+  if (webSessionMonitorTimer) { try { clearInterval(webSessionMonitorTimer); } catch (_) {} webSessionMonitorTimer = null; }
+  if (licenseReportDelayTimer) { try { clearTimeout(licenseReportDelayTimer); } catch (_) {} licenseReportDelayTimer = null; }
+  if (licenseReportIntervalTimer) { try { clearInterval(licenseReportIntervalTimer); } catch (_) {} licenseReportIntervalTimer = null; }
+  stopOwnedBackendProcess();
+  if (partLibraryRegistration) {
+    try { partLibraryRegistration.unregister(); } catch (_) {}
+    partLibraryRegistration = null;
+  }
+});
+
 // IPC: Save to Excel
 try {
   const ExcelJS = require('exceljs');
-  ipcMain.handle('save-to-excel', async (event, { filePath, headers, row }) => {
-    try {
+  ipcMain.handle('save-to-excel', async (event, payload = {}) => {
+    const { filePath, headers, row, thumbnailHeader, thumbnail, sheetSessionId } = payload;
+    if (!filePath || !Array.isArray(headers) || !Array.isArray(row)) {
+      return { ok: false, error: 'Invalid payload' };
+    }
+    return serializeExcelFileWrite(filePath, async () => {
+      try {
       // Ensure directory exists
       const dir = path.dirname(filePath);
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -606,24 +912,50 @@ try {
       if (fs.existsSync(filePath)) {
         await workbook.xlsx.readFile(filePath);
       }
-      // Use only 'Data' sheet; create if missing
-      let sheet = workbook.getWorksheet('Data');
-      if (!sheet) {
-        sheet = workbook.addWorksheet('Data');
-      }
+      const { sheet, sheetName, orphanMappingsRepaired } = resolveMainExcelSessionSheet(workbook, sheetSessionId);
 
-      // Add headers if first row empty
-      if (sheet.rowCount === 0 || sheet.getRow(1).cellCount === 0) {
-        sheet.addRow(headers);
-      }
-      sheet.addRow(row);
+      appendMainExcelRow({
+        workbook,
+        sheet,
+        headers,
+        row,
+        thumbnailHeader,
+        thumbnail,
+        thumbnailProvided: Object.prototype.hasOwnProperty.call(payload, 'thumbnail')
+      });
 
-      await workbook.xlsx.writeFile(filePath);
-      return { ok: true };
-    } catch (err) {
-      console.error('Failed to save to Excel:', err);
-      return { ok: false, error: String(err) };
-    }
+      await writeExcelWorkbookSafely(workbook, filePath, {
+        createRecoverySnapshot: orphanMappingsRepaired > 0
+      });
+      return { ok: true, sheetName };
+      } catch (err) {
+        console.error('Failed to save to Excel:', err);
+        if (err && err.code === 'INVALID_EXCEL_SESSION') {
+          return {
+            ok: false,
+            error: 'INVALID_EXCEL_SESSION',
+            message: 'Invalid Excel session.'
+          };
+        }
+        if (err && err.code === 'SESSION_MANIFEST_CONFLICT') {
+          return {
+            ok: false,
+            error: 'SESSION_MANIFEST_CONFLICT',
+            message: 'Excel quote-session data is inconsistent. Please use another workbook or restore a valid backup.'
+          };
+        }
+        const message = String(err && err.message ? err.message : err);
+        if (['EBUSY', 'EPERM', 'EACCES'].includes(err && err.code)
+            || /EBUSY|EPERM|EACCES|resource busy|locked|permission denied/i.test(message)) {
+          return {
+            ok: false,
+            error: 'FILE_BUSY',
+            message: 'Excel file is open. Please close it and try again.'
+          };
+        }
+        return { ok: false, error: String(err) };
+      }
+    });
   });
 } catch (e) {
   console.error('exceljs not available:', e);
@@ -684,6 +1016,7 @@ ipcMain.handle('launch-main-window', async () => {
     let authOk = false;
     let authMethod = null;
     let authError = null;
+    let verifiedSessionIdentity = null;
 
     const res = licenseManager.validateLicense();
     if (res && res.ok) { authOk = true; authMethod = 'license.dat'; }
@@ -695,20 +1028,38 @@ ipcMain.handle('launch-main-window', async () => {
         if (session && session.token) {
           const localHw = (() => { try { return licenseManager.computeHardwareId(); } catch { return null; } })();
           const hwOk = !session.hardware_id || (localHw && session.hardware_id.toLowerCase() === String(localHw).toLowerCase());
-          if (hwOk) { authOk = true; authMethod = 'web-session'; }
-          else { authError = 'web_session_hw_mismatch'; }
+          if (hwOk) {
+            // Free/Monthly are website-backed plans, so a cached token alone
+            // must never unlock the app while offline or after revocation.
+            const checkingIdentity = currentSessionIdentity();
+            const me = await webAuth.me();
+            if (currentSessionIdentity() !== checkingIdentity) return { ok: false, error: 'session_changed' };
+            if (me && me.ok) {
+              authOk = true;
+              authMethod = 'web-session';
+              verifiedSessionIdentity = checkingIdentity;
+            } else {
+              authError = (me && me.revoked) ? 'web_session_revoked' : 'website_connection_required';
+              if (me && me.revoked) webSession.clearSession();
+            }
+          } else { authError = 'web_session_hw_mismatch'; }
         }
       } catch (_) {}
     }
 
     if (!authOk) {
-      dialog.showErrorBox('สิทธิ์การใช้งานไม่ถูกต้อง', `โปรดนำเข้าไฟล์สิทธิ์การใช้งาน หรือเข้าสู่ระบบด้วยบัญชีเว็บไซต์ก่อนเปิดโปรแกรม\n\nเหตุผล: ${authError || 'unknown'}`);
+      dialog.showErrorBox('ยังไม่สามารถเปิดโปรแกรมได้', `แพ็กเกจ Free ให้เข้าสู่ระบบด้วยบัญชีเว็บไซต์และต้องเชื่อมต่ออินเทอร์เน็ต ไม่ต้องใช้ไฟล์ license.dat\n\nไฟล์ license.dat ใช้เฉพาะแพ็กเกจออฟไลน์ Yearly/Lifetime\n\nเหตุผล: ${authError || 'unknown'}`);
       return { ok: false };
     }
 
     console.log('[main] Launch authorized via:', authMethod);
     startBackendIfNeeded().catch(() => {});
-    await startExpressServer();
+    if (!(await startExpressServer())) {
+      return { ok: false, error: 'desktop_server_port_unavailable' };
+    }
+    if (authMethod === 'web-session' && currentSessionIdentity() !== verifiedSessionIdentity) {
+      return { ok: false, error: 'session_changed' };
+    }
     if (activationWin) {
       activationWin.close();
     }
@@ -754,85 +1105,36 @@ ipcMain.handle('open-file', async (event, { filePath }) => {
 });
 
 // IPC: Choose Excel Path
+ipcMain.handle('get-default-excel-path', async () => ({
+  ok: true,
+  filePath: path.join(app.getPath('documents'), 'CNC Costify AI', 'Costify Data.xlsx')
+}));
+
 ipcMain.handle('choose-excel-path', async () => {
   const result = await dialog.showSaveDialog({
     title: 'เลือกไฟล์ Excel',
-    defaultPath: path.join(app.getPath('documents'), 'Cost Data.xlsx'),
+    defaultPath: path.join(app.getPath('documents'), 'CNC Costify AI', 'Costify Data.xlsx'),
     filters: [{ name: 'Excel', extensions: ['xlsx'] }]
   });
   return { canceled: result.canceled, filePath: result.filePath || null };
 });
 
-// PowerShell helper
-function execPowerShell(cmd) {
-  return new Promise((resolve, reject) => {
-    try {
-      const full = `powershell -NoProfile -ExecutionPolicy Bypass -Command ${cmd}`;
-      exec(full, { windowsHide: true, maxBuffer: 5 * 1024 * 1024 }, (error, stdout, stderr) => {
-        if (error) return reject(error);
-        resolve({ stdout, stderr });
-      });
-    } catch (e) { reject(e); }
-  });
-}
-
-// IPC: List audio devices (AudioEndpoint/Media)
-ipcMain.handle('list-audio-devices', async () => {
+// Microphone diagnostics and elevated PowerShell driver-update IPC handlers
+// were intentionally removed; preload.js returns disabled stubs.
+ipcMain.handle('copy-to-clipboard', (event, text) => {
+  if (typeof text !== 'string' || text.length > 2_000_000) return { ok: false, error: 'INVALID_CLIPBOARD_TEXT' };
+  clipboard.writeText(text);
+  return { ok: true };
+});
+ipcMain.handle('copy-rich-to-clipboard', (event, payload = {}) => {
   try {
-    const ps = '$ErrorActionPreference="SilentlyContinue"; Get-PnpDevice -Class "AudioEndpoint","Media" | Select-Object Class, FriendlyName, Status, InstanceId | ConvertTo-Json -Depth 3';
-    const { stdout } = await execPowerShell(`& { ${ps} }`);
-    let devices = [];
-    try { devices = JSON.parse(stdout || '[]'); } catch { devices = []; }
-    return { ok: true, devices: Array.isArray(devices) ? devices : [devices] };
-  } catch (e) {
-    return { ok: false, error: String(e) };
+    clipboard.write(prepareRichClipboard(payload, nativeImage));
+    const formats = clipboard.availableFormats();
+    return { ok: formats.some(format => /png|bitmap|dib/i.test(format)), formats };
+  } catch (error) {
+    return { ok: false, error: String(error) };
   }
 });
-
-// IPC: Scan and update microphone drivers (requires admin)
-ipcMain.handle('scan-and-update-mic-drivers', async () => {
-  try {
-    const logPath = path.join(app.getPath('userData'), 'driver_update.log');
-    const script = `
-      $ErrorActionPreference = "SilentlyContinue"
-      $log = "${logPath.replace(/\\\\/g, '/')}"
-      "Starting driver update at $(Get-Date)" | Out-File -FilePath $log -Append
-      try { Install-PackageProvider -Name NuGet -Force -Scope CurrentUser | Out-Null } catch {}
-      try { Install-Module -Name PSWindowsUpdate -Force -Scope CurrentUser -AllowClobber | Out-Null } catch {}
-      Import-Module PSWindowsUpdate
-      Get-WindowsUpdate -MicrosoftUpdate -Category Drivers | Out-File -FilePath $log -Append
-      Install-WindowsUpdate -MicrosoftUpdate -Category Drivers -AcceptAll -AutoReboot:$false | Out-File -FilePath $log -Append
-      "Completed driver update at $(Get-Date)" | Out-File -FilePath $log -Append
-    `;
-    const escaped = script.replace(/"/g, '`"');
-    await execPowerShell(`Start-Process PowerShell -ArgumentList '-NoProfile -ExecutionPolicy Bypass -Command "${escaped}"' -Verb RunAs`);
-    return { ok: true, started: true, logPath };
-  } catch (e) {
-    return { ok: false, error: String(e) };
-  }
-});
-
-// IPC: Open mic privacy settings
-ipcMain.handle('open-mic-privacy-settings', async () => {
-  try { await shell.openExternal('ms-settings:privacy-microphone'); return { ok: true }; }
-  catch (e) { return { ok: false, error: String(e) }; }
-});
-
-// IPC: Open sound settings
-ipcMain.handle('open-sound-settings', async () => {
-  try { await shell.openExternal('ms-settings:sound'); return { ok: true }; }
-  catch (e) { return { ok: false, error: String(e) }; }
-});
-
-// IPC: Run audio recording troubleshooter
-ipcMain.handle('run-audio-troubleshooter', async () => {
-  try {
-    const child = spawn('msdt.exe', ['-id', 'AudioRecordingDiagnostic'], { detached: true, stdio: 'ignore' });
-    child.unref();
-    return { ok: true };
-  } catch (e) { return { ok: false, error: String(e) }; }
-});
-ipcMain.handle('copy-to-clipboard', (event, text) => { clipboard.writeText(text); return true; });
 
 // ─── Web Login (Phase B) ────────────────────────────────────────────────
 // Optional alternative to license.dat. Existing offline license flow is unchanged.
@@ -913,7 +1215,16 @@ ipcMain.handle('web-auth:sign-in-cancel', async () => {
 });
 
 ipcMain.handle('web-auth:sign-out', async () => {
-  try { return { ok: webAuth.signOut() }; } catch (e) { return { ok: false, error: String(e) }; }
+  try {
+    const ok = webAuth.signOut();
+    const offline = (() => { try { return licenseManager.validateLicense(); } catch (_) { return null; } })();
+    if (!offline?.ok && mainWin && !mainWin.isDestroyed()) {
+      sessionSuspended = true;
+      mainWin.hide();
+      createActivationWindow();
+    }
+    return { ok };
+  } catch (e) { return { ok: false, error: String(e) }; }
 });
 
 // Refresh user info / plan / quota from server.
@@ -921,9 +1232,9 @@ ipcMain.handle('web-auth:me', async () => {
   try { return await webAuth.me(); } catch (e) { return { ok: false, error: String(e) }; }
 });
 
-// Pre-flight quota check (UI: "you can process N more files today").
-ipcMain.handle('web-auth:quota-check', async (event, { requested = 1 } = {}) => {
-  try { return await webAuth.quotaCheck(requested); } catch (e) { return { ok: false, error: String(e) }; }
+// Pre-flight quota check (Free uses a calendar-month window; Monthly remains daily).
+ipcMain.handle('web-auth:quota-check', async (event, { requested = 1, fileType = null } = {}) => {
+  try { return await webAuth.quotaCheck(requested, fileType); } catch (e) { return { ok: false, error: String(e) }; }
 });
 
 // Post-success usage log (call once per file successfully processed).

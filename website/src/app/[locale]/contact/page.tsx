@@ -78,6 +78,19 @@ export default async function ContactPage({ params }: Props) {
                   </div>
                 </div>
               </div>
+              <div className="site-surface rounded-2xl p-6 text-slate-900">
+                <div className="flex items-start gap-4">
+                  <div className="w-12 h-12 rounded-xl bg-blue-100 flex items-center justify-center flex-shrink-0">
+                    <MessageCircle size={22} className="text-blue-600" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-black text-slate-900 mb-1">{locale === "th" ? "เพจ Facebook" : "Facebook Page"}</h3>
+                    <a href="https://www.facebook.com/profile.php?id=61595187775391" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-bold break-words">
+                      CNC Costify ตีราคาไว ไปต่อได้
+                    </a>
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* Address */}

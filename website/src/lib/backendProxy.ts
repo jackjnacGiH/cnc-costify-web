@@ -44,10 +44,13 @@ export async function proxyToBackend(req: NextRequest, backendPath: string): Pro
       headers: upstreamHeaders,
       body,
       redirect: "manual",
+      signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+        ? AbortSignal.timeout(30000)
+        : undefined,
     });
 
     const status = upstream.status;
-    if (status >= 300 && status < 400) {
+    if ([301, 302, 303, 307, 308].includes(status)) {
       const location = upstream.headers.get("location") || "/";
       const res = NextResponse.redirect(
         new URL(location, req.nextUrl.origin),
@@ -62,13 +65,19 @@ export async function proxyToBackend(req: NextRequest, backendPath: string): Pro
       return res;
     }
 
-    const data = await upstream.text();
+    // Preserve binary slips/PDFs exactly; decoding as text corrupts their bytes.
+    const data = req.method === "HEAD" || status === 204 || status === 304
+      ? null : await upstream.arrayBuffer();
     const res = new NextResponse(data, {
       status,
       headers: {
         "Content-Type": upstream.headers.get("content-type") || "application/json",
       },
     });
+    for (const name of ["content-disposition", "cache-control", "etag", "last-modified"]) {
+      const value = upstream.headers.get(name);
+      if (value) res.headers.set(name, value);
+    }
     const setCookies = upstream.headers.getSetCookie?.() || [];
     for (const c of setCookies) res.headers.append("set-cookie", c);
     if (setCookies.length === 0) {

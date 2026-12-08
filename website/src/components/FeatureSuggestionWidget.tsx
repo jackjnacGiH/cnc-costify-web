@@ -34,15 +34,13 @@ export function FeatureSuggestionWidget() {
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
   const [status, setStatus] = useState<"idle" | "sending" | "success" | "error">("idle");
 
-  // Restore draft from localStorage so users don't lose typing
-  useEffect(() => {
-    if (open) {
-      try {
-        const draft = localStorage.getItem("feedbackDraft");
-        if (draft) setForm({ ...initialState, ...JSON.parse(draft) });
-      } catch { /* ignore */ }
-    }
-  }, [open]);
+  const openForm = () => {
+    try {
+      const draft = localStorage.getItem("feedbackDraft");
+      if (draft) setForm({ ...initialState, ...JSON.parse(draft) });
+    } catch { /* Keep current form if storage is unavailable. */ }
+    setOpen(true);
+  };
 
   // Save draft as user types
   useEffect(() => {
@@ -105,7 +103,7 @@ export function FeatureSuggestionWidget() {
     <>
       {/* Floating button — bottom-right on every page */}
       <button
-        onClick={() => setOpen(true)}
+        onClick={openForm}
         aria-label={t("buttonLabel")}
         className="fixed bottom-6 right-6 z-40 group flex items-center gap-2 pl-4 pr-5 py-3 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-bold rounded-full shadow-2xl shadow-purple-500/40 hover:shadow-purple-500/60 hover:scale-110 transition-all"
       >

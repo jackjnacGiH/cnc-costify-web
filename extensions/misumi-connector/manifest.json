@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "CNC Costify MISUMI Connector",
+  "version": "0.1.0",
+  "minimum_chrome_version": "116",
+  "description": "Find the exact MISUMI part and return its displayed unit price to CNC Costify.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmK0/Z9rsesxaa9XHbSth9T1iP0iNbm5+E53G4e6QZhobXqUHzcLi9xV+hSsZP1Cr65GLLOTY05QZ8VRY9m/pvIdt6rCvBlwzFSsaOLSbYz2U7DCAkJH1aqG3fHexHEjufX7VaqwBMAZcDxkR8c8g/cBkI/4wiF5Y/FThJ6UHKHBz6DGSw+HxsCr20OM5wnCMKJvWV3U4Tivw874L4ObItTs4LrQz2Ivu9V1bBJzCP9hh235cQ8TGwiNn/cE2FV1tJOM8aL/PKJatiHcHMEvSZpLcACAOtCoS5W7RYwsqUT4QnuPWGSSUb/VHRc9aKhBQt2zxq1z9X9Q4op/cry1ikwIDAQAB",
+  "permissions": [
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://th.misumi-ec.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1/*"
+      ],
+      "include_globs": [
+        "http://127.0.0.1:*/cnc-misumi-connect*"
+      ],
+      "js": [
+        "pair.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

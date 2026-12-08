@@ -8,14 +8,24 @@ if (!newVersion) {
   process.exit(1);
 }
 
-const versionRegex = /^\d+\.\d+\.\d+$/;
+// npm/Electron keep canonical SemVer (6.0.0), while the public V6 label uses
+// a two-digit minor (V6.00). Leading zeroes belong to labels, not SemVer.
+const versionRegex = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 if (!versionRegex.test(newVersion)) {
   console.error('Invalid version format. Use x.y.z');
   process.exit(1);
 }
 
 const majorMinor = newVersion.split('.').slice(0, 2).join('.');
-const vVersion = `V${majorMinor}`; // e.g., V5.14
+const displayVersion = version => {
+  const [major, minor] = String(version).split('.');
+  return `V${major}.${Number(major) >= 6 ? minor.padStart(2, '0') : minor}`;
+};
+const releaseScriptTag = version => {
+  const [major, minor] = String(version).split('.');
+  return Number(major) >= 6 ? `v${major}${minor.padStart(2, '0')}` : `v${minor}`;
+};
+const vVersion = displayVersion(newVersion); // V5.101, V6.00, V6.01
 const appNameBase = 'CNC Costify AI';
 const fullAppName = `${appNameBase} ${vVersion}`;
 
@@ -29,7 +39,9 @@ const previousMajorMinor = String(packageJson.version || '')
   .split('.')
   .slice(0, 2)
   .join('.');
-const previousVVersion = previousMajorMinor ? `V${previousMajorMinor}` : null;
+const previousVVersion = previousMajorMinor ? displayVersion(packageJson.version) : null;
+const previousScriptTag = previousMajorMinor ? releaseScriptTag(packageJson.version) : null;
+const nextScriptTag = releaseScriptTag(newVersion);
 
 packageJson.version = newVersion;
 packageJson.description = String(packageJson.description || appNameBase)
@@ -37,13 +49,48 @@ packageJson.description = String(packageJson.description || appNameBase)
 packageJson.build.productName = fullAppName;
 packageJson.build.artifactName = `${fullAppName} Setup.exe`;
 packageJson.build.nsis.shortcutName = fullAppName;
+const updatedScripts = {};
 for (const [name, command] of Object.entries(packageJson.scripts || {})) {
-  packageJson.scripts[name] = String(command)
-    .replace(/CNC Costify AI V\d+\.\d+ Setup\.exe/g, `${fullAppName} Setup.exe`);
+  const nextName = previousScriptTag && name.endsWith(`:${previousScriptTag}`)
+    ? `${name.slice(0, -previousScriptTag.length)}${nextScriptTag}`
+    : name;
+  updatedScripts[nextName] = String(command)
+    .replace(/CNC Costify AI V\d+\.\d+ Setup\.exe/g, `${fullAppName} Setup.exe`)
+    .replace(previousScriptTag ? new RegExp(`:${previousScriptTag}\\b`, 'g') : /$^/, `:${nextScriptTag}`);
 }
+packageJson.scripts = updatedScripts;
 
 fs.writeFileSync(packageJsonPath, JSON.stringify(packageJson, null, 2));
 console.log('✔ Updated package.json');
+
+// Keep NSIS process cleanup aligned with the new executable name. Preserve
+// older entries so upgrades from any previously installed release still stop
+// the running app before replacing app.asar and the bundled backend.
+const installerNshPath = path.join(__dirname, '..', 'build', 'installer.nsh');
+if (fs.existsSync(installerNshPath)) {
+  let installerNsh = fs.readFileSync(installerNshPath, 'utf8');
+  const processName = `${fullAppName}.exe`;
+  const killBlock = `  nsExec::ExecToStack 'taskkill /IM "${processName}" /F /T'\n  Pop $0\n`;
+
+  const ensureKillInMacro = (content, macroName) => {
+    const startMarker = `!macro ${macroName}`;
+    const start = content.indexOf(startMarker);
+    if (start < 0) throw new Error(`Missing NSIS macro: ${macroName}`);
+    const end = content.indexOf('!macroend', start);
+    if (end < 0) throw new Error(`Unterminated NSIS macro: ${macroName}`);
+    const macro = content.slice(start, end);
+    if (macro.includes(`taskkill /IM "${processName}"`)) return content;
+    const detailMatch = content.slice(start, end).match(/  DetailPrint "Stopping CNC Costify AI if running\.\.\."\r?\n/);
+    if (!detailMatch || detailMatch.index === undefined) throw new Error(`Missing stop marker in NSIS macro: ${macroName}`);
+    const insertAt = start + detailMatch.index + detailMatch[0].length;
+    return content.slice(0, insertAt) + killBlock + content.slice(insertAt);
+  };
+
+  installerNsh = ensureKillInMacro(installerNsh, 'customInit');
+  installerNsh = ensureKillInMacro(installerNsh, 'customUnInstall');
+  fs.writeFileSync(installerNshPath, installerNsh);
+  console.log('✔ Updated build/installer.nsh');
+}
 
 // Keep the root package-lock identity aligned without changing dependencies.
 const packageLockPath = path.join(__dirname, '..', 'package-lock.json');
@@ -63,6 +110,30 @@ let htmlContent = fs.readFileSync(htmlPath, 'utf8');
 htmlContent = htmlContent.replace(/<title>CNC Costify AI(?: 2027)?(?: V\d+\.\d+)?<\/title>/, `<title>${fullAppName}</title>`);
 fs.writeFileSync(htmlPath, htmlContent);
 console.log('✔ Updated CNC_Costify_AI_V6.html');
+
+for (const relativePath of ['Assembly_File.html', 'PDF_JPG_Costify.html']) {
+  const desktopHtmlPath = path.join(__dirname, '..', relativePath);
+  let desktopHtmlContent = fs.readFileSync(desktopHtmlPath, 'utf8');
+  if (relativePath === 'Assembly_File.html') {
+    desktopHtmlContent = desktopHtmlContent
+      .replace(
+        /<title>Multi-Assembly — CNC Costify AI V\d+\.\d+<\/title>/,
+        `<title>Multi-Assembly — CNC Costify AI ${vVersion}</title>`,
+      )
+      .replace(
+        /(<span class="badge ai">)V\d+\.\d+(<\/span>)/,
+        `$1${vVersion}$2`,
+      );
+    desktopHtmlContent = desktopHtmlContent.replace(/version:'\d+\.\d+'/, `version:'${majorMinor}'`);
+  } else {
+    desktopHtmlContent = desktopHtmlContent.replace(
+      /(<h1 className="text-base font-black tracking-tight">PDF\/JPG <span[^>]*>)V\d+\.\d+(<\/span>)/,
+      `$1${vVersion}$2`,
+    );
+  }
+  fs.writeFileSync(desktopHtmlPath, desktopHtmlContent);
+}
+console.log('✔ Updated desktop workflow version labels');
 
 // 3. Update server.py
 const serverPyPath = path.join(__dirname, '..', 'server.py');
@@ -103,6 +174,8 @@ for (const locale of ['th', 'en']) {
   const messagePath = path.join(__dirname, '..', 'website', 'messages', `${locale}.json`);
   const messages = JSON.parse(fs.readFileSync(messagePath, 'utf8'));
   if (messages.Brand) messages.Brand.version = vVersion;
+  if (typeof messages.Hero?.badge === 'string') messages.Hero.badge = messages.Hero.badge.replace(/V\d+\.\d+/g, vVersion);
+  if (typeof messages.Preview?.subtitle === 'string') messages.Preview.subtitle = messages.Preview.subtitle.replace(/V\d+\.\d+/g, vVersion);
   fs.writeFileSync(messagePath, JSON.stringify(messages, null, 2) + '\n');
 }
 

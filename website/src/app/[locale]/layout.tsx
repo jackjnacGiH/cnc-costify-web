@@ -21,12 +21,20 @@ const sarabun = Sarabun({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: "CNC Costify AI V5.14 — คำนวณราคา CNC ด้วย AI ใน 5 วินาที",
-  description: "วิเคราะห์ไฟล์ STEP / PDF / JPG อัตโนมัติด้วย AI พร้อมฐานข้อมูลวัสดุ 100+ รายการ บันทึกผลลัพธ์ลง Excel ได้ทันที",
-  keywords: ["CNC", "ราคา CNC", "AI", "STEP file", "Cost calculator", "Costify", "CNC ไทย"],
-  metadataBase: new URL("https://www.cnccostify.cloud"),
-};
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const { locale } = await params;
+  const isEn = locale === "en";
+  return {
+    title: isEn
+      ? "CNC Costify AI V6.02 — AI CNC Cost Estimation from STEP & Drawings"
+      : "CNC Costify AI V6.02 — ประเมินราคา CNC จาก STEP และ Drawing ด้วย AI",
+    description: isEn
+      ? "Analyze STEP, PDF, JPG, and Multi-Assembly files with AI, 100+ materials database, and instant Excel export."
+      : "วิเคราะห์ไฟล์ STEP / PDF / JPG อัตโนมัติด้วย AI พร้อมฐานข้อมูลวัสดุ 100+ รายการ บันทึกผลลัพธ์ลง Excel ได้ทันที",
+    keywords: ["CNC", "ราคา CNC", "AI", "STEP file", "Cost calculator", "Costify", "CNC ไทย"],
+    metadataBase: new URL("https://www.cnccostify.cloud"),
+  };
+}
 
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));

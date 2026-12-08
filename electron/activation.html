@@ -4,11 +4,8 @@
   <meta charset="UTF-8" />
   <meta http-equiv="X-UA-Compatible" content="IE=edge" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Activation – CNC Costify AI V5.14</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
+  <title>Activation – CNC Costify AI V6.02</title>
+  <script src="../vendor/tailwindcss-browser.js"></script>
   <style>
     body { font-family: 'Inter', 'Sarabun', sans-serif; background-color:#f0f4f8; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
@@ -107,13 +104,13 @@
     // ─── Web Login labels (Phase B) ─────────────────────────────────────
     const webAuthStrings = {
       th: {
-        webLoginTitle: '🌐 เข้าสู่ระบบด้วยบัญชีเว็บไซต์',
-        webLoginSubtitle: 'ฟรี 3 ไฟล์/วัน หรือ Subscribe เพื่อใช้งานไม่จำกัด',
-        webSignInBtn: 'เข้าสู่ระบบด้วยเว็บไซต์',
+        webLoginTitle: '🌐 Free — เชื่อมบัญชีเว็บไซต์แล้วใช้ได้ทันที',
+        webLoginSubtitle: 'สมัครหรือเข้าสู่ระบบด้วย Google/อีเมล เพื่อใช้ STEP ฟรี 15 ไฟล์/เดือน — ไม่ต้องขอรหัสหรือไฟล์ปลดล็อก',
+        webSignInBtn: 'เชื่อมบัญชี Google / เว็บไซต์',
         webSignInBusy: 'กำลังเปิดเบราว์เซอร์...',
         webSignInPending: 'รอการยืนยันในเบราว์เซอร์...',
         webSignInCancelBtn: 'ยกเลิก',
-        webSignInOk: '✅ เข้าสู่ระบบสำเร็จ',
+        webSignInOk: '✅ เชื่อมบัญชีสำเร็จ — กำลังเปิดโปรแกรม',
         webSignedInAs: 'เข้าสู่ระบบเป็น',
         webPlanLabel: 'แพ็กเกจ',
         webSignOutBtn: 'ออกจากระบบ',
@@ -121,17 +118,17 @@
         webErrTimeout: 'หมดเวลา — กรุณาลองอีกครั้ง',
         webErrCancelled: 'ยกเลิกแล้ว',
         webErrUnknown: 'เกิดข้อผิดพลาดในการเข้าสู่ระบบ',
-        webDividerOr: 'หรือ',
-        webOfflineTitle: '📄 ใช้ไฟล์ License (Offline)',
+        webDividerOr: 'ตัวเลือกสำหรับแพ็กเกจออฟไลน์',
+        webOfflineTitle: '📄 Yearly / Lifetime — ใช้ไฟล์ License แบบ Offline',
       },
       en: {
-        webLoginTitle: '🌐 Sign in with Web Account',
-        webLoginSubtitle: 'Free 3 files/day or Subscribe for unlimited use',
-        webSignInBtn: 'Sign in via Website',
+        webLoginTitle: '🌐 Free — connect your web account and start immediately',
+        webLoginSubtitle: 'Sign up or sign in with Google/email for 15 STEP files per month — no unlock code or license file required',
+        webSignInBtn: 'Connect Google / Web Account',
         webSignInBusy: 'Opening browser...',
         webSignInPending: 'Waiting for confirmation in browser...',
         webSignInCancelBtn: 'Cancel',
-        webSignInOk: '✅ Signed in successfully',
+        webSignInOk: '✅ Account connected — opening the app',
         webSignedInAs: 'Signed in as',
         webPlanLabel: 'Plan',
         webSignOutBtn: 'Sign out',
@@ -139,8 +136,8 @@
         webErrTimeout: 'Timed out — please try again',
         webErrCancelled: 'Cancelled',
         webErrUnknown: 'Sign-in error',
-        webDividerOr: 'or',
-        webOfflineTitle: '📄 Use License File (Offline)',
+        webDividerOr: 'offline plan option',
+        webOfflineTitle: '📄 Yearly / Lifetime — Offline License File',
       },
     };
 
@@ -179,11 +176,14 @@
       applyStrings();
       const langThBtn = document.getElementById('lang-th');
       const langEnBtn = document.getElementById('lang-en');
+      let lastWebUser = null;
+      let lastWebQuota = null;
       function setLang(lang) {
         currentLang = lang;
         langThBtn.classList.toggle('lang-btn-active', lang === 'th');
         langEnBtn.classList.toggle('lang-btn-active', lang === 'en');
         applyStrings();
+        if (lastWebUser) setSignedInUI(lastWebUser, lastWebQuota);
       }
       langThBtn?.addEventListener('click', () => setLang('th'));
       langEnBtn?.addEventListener('click', () => setLang('en'));
@@ -365,6 +365,8 @@
       const webRegisterLink = document.getElementById('webRegisterLink');
 
       function setSignedInUI(user, quota) {
+        lastWebUser = user || {};
+        lastWebQuota = quota || null;
         webSignedOut.classList.add('hidden');
         webSignedIn.classList.remove('hidden');
         webUserName.textContent = user?.name || user?.email || '—';
@@ -380,9 +382,10 @@
           if (quota.limit === null) {
             webQuotaLine.textContent = (currentLang === 'th' ? 'ใช้งาน: ไม่จำกัด' : 'Usage: Unlimited');
           } else {
+            const monthly = quota.period === 'month';
             webQuotaLine.textContent = (currentLang === 'th'
-              ? `วันนี้ใช้ไป ${quota.used}/${quota.limit} ไฟล์ (เหลือ ${quota.remaining})`
-              : `Today: ${quota.used}/${quota.limit} files (${quota.remaining} left)`);
+              ? `${monthly ? 'เดือนนี้' : 'วันนี้'}ใช้ไป ${quota.used}/${quota.limit} ไฟล์ (เหลือ ${quota.remaining})`
+              : `${monthly ? 'This month' : 'Today'}: ${quota.used}/${quota.limit} files (${quota.remaining} left)`);
           }
         }
         // Web sign-in counts as valid auth → enable launch
@@ -395,6 +398,18 @@
         webSignInStatus.classList.add('hidden');
         webSignInCancelBtn.classList.add('hidden');
         webSignInBtn.disabled = false;
+      }
+
+      let webLaunchStarted = false;
+      async function launchAfterWebSignIn() {
+        if (webLaunchStarted || !window.api?.launchMainWindow) return;
+        webLaunchStarted = true;
+        try {
+          const result = await window.api.launchMainWindow();
+          if (!result || !result.ok) webLaunchStarted = false;
+        } catch (_) {
+          webLaunchStarted = false;
+        }
       }
 
       // Restore existing session (if any)
@@ -427,14 +442,18 @@
             webSignInStatus.textContent = webAuthStrings[currentLang].webSignInPending;
             webSignInCancelBtn.classList.remove('hidden');
             webSignInBtn.disabled = true;
-          } else if (payload.status === 'authorized') {
+           } else if (payload.status === 'authorized') {
             webSignInStatus.textContent = webAuthStrings[currentLang].webSignInOk;
             webSignInCancelBtn.classList.add('hidden');
             webSignInBtn.disabled = false;
             // Fetch fresh me() to get plan + quota
             const me = await window.webAuth.me();
-            if (me && me.ok) setSignedInUI(me.user, me.quota);
-            else setSignedInUI(payload.user || {}, null);
+            if (me && me.ok) {
+              setSignedInUI(me.user, me.quota);
+              await launchAfterWebSignIn();
+            } else {
+              setSignedInUI(payload.user || {}, null);
+            }
           } else if (payload.status === 'cancelled') {
             webSignInStatus.textContent = webAuthStrings[currentLang].webErrCancelled;
             webSignInCancelBtn.classList.add('hidden');
@@ -511,7 +530,7 @@
         <div class="flex items-start justify-between gap-3 mb-2">
           <div>
             <h2 class="text-base font-extrabold text-slate-900" data-lang-key="webLoginTitle">🌐 เข้าสู่ระบบด้วยบัญชีเว็บไซต์</h2>
-            <p class="text-xs text-slate-600 mt-0.5" data-lang-key="webLoginSubtitle">ฟรี 3 ไฟล์/วัน หรือ Subscribe เพื่อใช้งานไม่จำกัด</p>
+            <p class="text-xs text-slate-600 mt-0.5" data-lang-key="webLoginSubtitle">ทดลอง STEP ฟรี 15 ไฟล์/เดือน หรือ Subscribe เพื่อใช้ฟังก์ชันครบ</p>
           </div>
         </div>
 
@@ -551,8 +570,8 @@
         <div class="flex-1 h-px bg-slate-200"></div>
       </div>
 
-      <!-- ─── Existing offline-license section ─── -->
-      <h2 class="text-sm font-bold text-slate-700" data-lang-key="webOfflineTitle">📄 ใช้ไฟล์ License (Offline)</h2>
+      <!-- ─── Existing offline-license section (paid offline plans only) ─── -->
+      <h2 class="text-sm font-bold text-slate-700" data-lang-key="webOfflineTitle">📄 Yearly / Lifetime — ใช้ไฟล์ License แบบ Offline</h2>
 
       <div>
         <label class="text-sm font-medium text-gray-700" data-lang-key="hardwareIdLabel">Hardware ID</label>

@@ -72,8 +72,8 @@ export default async function AboutPage({ params }: Props) {
               </p>
               <p>
                 {isTh
-                  ? "เราจึงเริ่มสร้างเครื่องมือของตัวเองในปี 2569 และพัฒนาต่อเนื่องจนกลายเป็น CNC Costify AI — ซอฟต์แวร์ที่รวมประสบการณ์การทำงานในโรงงานจริง เข้ากับเทคโนโลยี AI เพื่อให้การคำนวณราคา CNC เสร็จในเวลาไม่ถึง 5 วินาที"
-                  : "So we built our own tool in 2026 and refined it until it became CNC Costify AI — software that combines real factory floor experience with AI technology to deliver CNC quotes in under 5 seconds."}
+                  ? "เราจึงเริ่มสร้างเครื่องมือของตัวเองในปี 2569 และพัฒนาต่อเนื่องจนกลายเป็น CNC Costify AI — รวมประสบการณ์โรงงานกับการอ่าน Geometry จาก STEP และการช่วยอ่านแบบด้วย AI เพื่อลดงานคีย์ซ้ำและจัดข้อมูลก่อนเสนอราคา เวลาอ่านขึ้นกับไฟล์และบริการที่เลือก"
+                  : "So we built our own tool in 2026 and refined it into CNC Costify AI: factory experience combined with STEP geometry and AI-assisted drawing reading to reduce repeated entry and organize quotes. Processing time depends on the files and selected service."}
               </p>
             </div>
           </div>
@@ -111,14 +111,14 @@ export default async function AboutPage({ params }: Props) {
               <ul className="space-y-3 text-sm text-slate-700">
                 {(isTh
                   ? [
-                      "เครื่อง CNC Milling , CNC Lathe, Wire Cut, EDM",
+                      "เครื่อง CNC Milling, CNC Lathe, Wire Cut / EDM",
                       "วัสดุครบครัน — เหล็ก, สแตนเลส, อลูมิเนียม, ทองเหลือง, พลาสติก/POM",
                       "งาน Coating: Anodize, Hard Chrome, Black Oxide, Zinc Plating ฯลฯ",
                       "มีการตรวจเช็คชิ้นงานตามมาตรฐาน ทุกชิ้น",
                       "ระยะเวลาผลิต 3-15 วันทำการ ตามความซับซ้อน",
                     ]
                   : [
-                      "CNC Milling, CNC Lathe, Wire Cut, EDM",
+                      "CNC Milling, CNC Lathe, Wire Cut / EDM",
                       "Wide material range — steel, stainless, aluminum, brass, plastics/POM",
                       "Coating: Anodize, Hard Chrome, Black Oxide, Zinc Plating, etc.",
                       "Standard quality inspection on every part",
@@ -150,17 +150,17 @@ export default async function AboutPage({ params }: Props) {
                 {(isTh
                   ? [
                       "วิเคราะห์ไฟล์ STEP อัตโนมัติด้วย OpenCASCADE (วัด Volume + Stock Size)",
-                      "อ่านแบบ PDF/JPG ด้วย Multi-AI (Gemini + OpenRouter Fallback)",
+                      "อ่านแบบ PDF/JPG ด้วย Gemini, OpenRouter หรือ OpenAI ที่ผู้ใช้เลือก ไม่สลับบริการเอง",
                       "ฐานข้อมูลวัสดุ 100+ รายการ พร้อมราคาที่อัปเดตได้",
                       "บันทึกผลลัพธ์เป็น Excel ได้ทันที พร้อมใช้ส่งลูกค้า",
-                      "Desktop app — ใช้งาน Offline ได้ ปลอดภัยข้อมูลในเครื่องคุณ",
+                      "Desktop app — Geometry/สูตรทำในเครื่อง; AI ส่งข้อมูลแบบที่จำเป็นไปบริการที่เลือก และ Offline ตามสิทธิ์",
                     ]
                   : [
                       "Automated STEP file analysis with OpenCASCADE (Volume + Stock Size)",
-                      "PDF/JPG drawing reading via Multi-AI (Gemini + OpenRouter fallback)",
+                      "PDF/JPG drawing reading with the selected Gemini, OpenRouter or OpenAI; no automatic provider switch",
                       "100+ material database with editable pricing",
                       "Instant Excel export — ready to send to clients",
-                      "Desktop app — works offline, your data stays on your machine",
+                      "Desktop geometry/pricing; AI sends required drawing data to the chosen provider, with offline access per license",
                     ]
                 ).map((line, i) => (
                   <li key={i} className="flex items-start gap-2">
@@ -194,12 +194,12 @@ export default async function AboutPage({ params }: Props) {
               <div className="grid sm:grid-cols-3 gap-4 mt-8">
                 {(isTh
                   ? [
-                      { icon: Zap, title: "เร็ว", desc: "5 วินาที / 1 ใบเสนอราคา" },
+                      { icon: Zap, title: "ลดงานซ้ำ", desc: "อ่านไฟล์และคำนวณใน Workflow เดียว" },
                       { icon: ShieldCheck, title: "แม่นยำ", desc: "ระดับเดียวกับวิศวกรอาวุโส" },
                       { icon: HeartHandshake, title: "ใช้ง่าย", desc: "ออกแบบเพื่อโรงงานจริง" },
                     ]
                   : [
-                      { icon: Zap, title: "Fast", desc: "5 seconds per quote" },
+                      { icon: Zap, title: "Less retyping", desc: "File reading and calculation in one workflow" },
                       { icon: ShieldCheck, title: "Accurate", desc: "Senior engineer-level logic" },
                       { icon: HeartHandshake, title: "Easy", desc: "Built for real factories" },
                     ]
@@ -407,8 +407,8 @@ export default async function AboutPage({ params }: Props) {
           </h2>
           <p className="text-lg text-slate-600 mb-8 max-w-2xl mx-auto">
             {isTh
-              ? "ทดลองใช้ฟรี 3 ไฟล์/วัน ไม่ต้องผูกบัตรเครดิต ใช้ได้ทันทีบน Windows"
-              : "Try free 3 files/day — no credit card, instant Windows install"}
+              ? "ทดลอง STEP ฟรี 15 ไฟล์/เดือน จะทยอยใช้หรือใช้ครบในวันเดียวก็ได้"
+              : "Try 15 STEP files/month free — use them any day or all at once"}
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Link

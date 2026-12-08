@@ -22,7 +22,9 @@ parts in seconds instead of hours, by combining:
 
 **Company:** บริษัท เจ แนค (ประเทศไทย) จำกัด — J Nac (Thailand) Co., Ltd.
 
-**Current version:** V5.14 (see Version History section)
+**Current source version:** V6.02 (release build/deployment must be verified separately)
+
+**Runtime baseline:** Electron 42.11.11, PDF.js 6.4.299 (local legacy ESM), better-sqlite3 13.0.3. Backend/build Node.js must be >=22 and satisfy pinned dependencies' engines; rebuild native SQLite for the target Node/Electron ABI. End users use the bundled runtime.
 
 ---
 
@@ -30,7 +32,7 @@ parts in seconds instead of hours, by combining:
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│  Desktop (Electron 35 + Python OCC)            VPS Backend       │
+│  Desktop (Electron 42 + Python OCC)            VPS Backend       │
 │  ┌────────────────────────────────┐            ┌──────────────┐  │
 │  │ electron/main.js               │            │ server.js    │  │
 │  │  ├ webAuth.js  (sign-in flow)  │  HTTPS     │  - Express   │  │
@@ -74,7 +76,8 @@ parts in seconds instead of hours, by combining:
 ### Backend (Python)
 | File | Purpose |
 |---|---|
-| `server.py` | Flask backend (port 5001 in prod, 5002 in dev) for OpenCASCADE |
+| `server.py` | Flask routes, local request security, and bounded STEP job admission |
+| `step_geometry.py` / `step_worker.py` | Shared OpenCASCADE geometry and killable isolated STEP worker processes |
 | `rthook_occ.py` | PyInstaller runtime hook for OCC |
 | `CNC-Costify-AI.spec` / `.onefile.spec` | PyInstaller build specs |
 
@@ -83,6 +86,11 @@ parts in seconds instead of hours, by combining:
 |---|---|
 | `CNC_Costify_AI_V6.html` | Main desktop UI (tabs: Home / PDF-JPG / Settings / License / Chat) |
 | `PDF_JPG_Costify.html` | Loaded via `<iframe src="/aey">`. React + Tailwind. Batch AI analysis |
+| `Assembly_File.html` | Multi-Assembly: STEP-authoritative geometry/quantity and matched PDF/BOM enrichment |
+| `vendor/cnc-pricing-engine.js` | Shared existing pricing policy; do not change formulas during reliability work |
+| `vendor/cnc-quote-snapshot.js` | Canonical numeric adapters for Home/PDF/Assembly Copy and Excel outputs |
+| `vendor/cnc-preview-queue.js` / `vendor/cnc-pdfjs-loader.js` | Bounded cancellable previews and local modern PDF.js ESM loader |
+| `vendor/cnc-step-thumbnail.js` / `vendor/cnc-image-hover.js` | Per-product STEP PNG cache for display and compact Multi-Assembly Excel images, plus temporary 5x hover previews; no quote-price or quantity mutation |
 | `admin/index.html` | Standalone admin panel (legacy, separate app) |
 
 ### Desktop (Electron)
@@ -116,7 +124,7 @@ parts in seconds instead of hours, by combining:
 ### Build / Deploy
 | File | Purpose |
 |---|---|
-| `package.json` | npm scripts + electron-builder config (V5.14) |
+| `package.json` | npm scripts + electron-builder config (V6.01) |
 | `build/installer.nsh` | NSIS installer customization |
 | `deploy/` | VPS systemd/PM2/Nginx templates |
 
@@ -140,7 +148,32 @@ parts in seconds instead of hours, by combining:
 | V5.11 | Parallel batch processing (concurrency=3) + per-file elapsed timer + faster default models |
 | V5.12 | Quick Wins: file hash cache (LRU 100) + image resize (max 2048px) + connection pre-warm + ETA timer |
 | V5.13 | Fix: PDF/JPG blank screen — pin Babel JSX to classic runtime (`data-presets="react-classic"`) so the unpinned `@babel/standalone` CDN flipping to the automatic runtime no longer emits an illegal `import` that blanks `/aey` |
-| V5.14 | **Current** — Security: revoke exposed `admin-key-2025` verification while preserving all production licenses issued with `admin-key-2026` |
+| V5.65 | Free Plan uses a shared pool of 15 STEP files per Bangkok calendar month, may consume all 15 in one day, resets next month; Monthly stays 30 files/day and paid-plan file access is unchanged |
+| V5.66 | Free/Monthly use website authentication without unlock codes or license.dat; successful Google/web sign-in opens the app automatically and website-backed access is continuously revalidated |
+| V5.67 | Multi-Assembly Balanced Accuracy batches Drawing analysis, verifies whole-PDF BOM results page by page, falls back on low-confidence rows, reuses exact XCAF geometry, and rejects truncated AI responses |
+| V5.68 | AI-rebuilt BOM rows inherit the active STEP/PDF source identity so Excel export is no longer falsely blocked; blocking export messages are shown in red |
+| V5.80 | Settings workspace redesign, embedded Part Library/License, consistent CNC modes, automatic time reset, configurable Main discount, automatic PDF/JPG high-value discount, and PDF/JPG Excel thumbnails |
+| V5.81 | Saved-value tables for Process Pricing, Materials, and Coating, clickable row editing, responsive TH/EN summaries, persistent hour/minute units, and a compact current-view 3D thumbnail in Main Excel export |
+| V5.82 | Formula-safe Main Excel image-column migration, validated transactional workbook writes, protected good backups, and serialized desktop saves |
+| V5.83 | Main Excel groups consecutive STEP saves into one worksheet per quote round; only Start New begins the next worksheet |
+| V5.84 | Material prices show six decimals in Settings and ten regular Settings categories include bilingual setup guides |
+| V5.85 | Main Excel uses the fixed 11-column customer layout, keeps Material separate, and reconciles all remaining Make costs into CNC+Process/Ea. |
+| V5.90 | Multi-Assembly uses STEP-first hybrid geometry with PDF/BOM enrichment; PDF/JPG adds preview and quote copy; Excel images are 30% larger; installer seeds safe calculation defaults without API keys. |
+| V5.92 | Audited repair: trusted iframe clipboard, local API/IPC/PDF safety, STEP stock containment and disk detection, MISUMI net-total reconciliation, bounded native jobs, workflow/restore/session data preservation, canonical Copy/Excel quote state. Existing layout and pricing policy remain unchanged. |
+| V5.91 | PDF/JPG places drawing thumbnails inside each result row instead of a large top preview; Multi-Assembly Step 4 turns gray after at least one AI request completes even when no new value is applied, while total API failure remains incomplete. |
+| V5.93 | Modern runtime/PDF.js, explicit AI provider/model, killable STEP jobs, cancellable preview queue, shared numeric quote snapshots, per-write Excel validation reuse; existing formulas and workspace layout retained. |
+| V5.94 | Gemini drawing analysis timeout recovery, manual PDF/JPG error retry, revision-aware STEP/PDF pairing and single-page drawing enrichment. STEP geometry/quantity and existing pricing/layout remain authoritative and unchanged; generic material names do not authorize an invented alloy grade. |
+| V5.95 | Paired Drawing enrichment handles a matched single-part PDF without a BOM table; explicit material aliases such as Aluminium5083 resolve to the configured A5083 grade. Unresolved material asks for manual selection; Step 4 is gray after at least one real AI request succeeds without implying a valid price. Local matching alone or no eligible target is not AI completion. Existing STEP authority, pricing and workspace layout remain unchanged. |
+| V5.96 | PDF/JPG and Home Excel thumbnails are 1.5x the V5.95 size. PDF/JPG Copy provides drawing image plus quote text clipboard formats; destination apps determine which formats they accept. Interactive 3D starts centered; Home Excel exports a cropped transparent part image without viewer background. Existing formulas, STEP authority and other workflows remain unchanged. Build/install/publication are verified separately. |
+| V5.97 | PDF/JPG Copy keeps a drawing-only PNG separate from editable quote text (plain text and HTML), like Home; quote text is not rasterized into the image. Destination apps choose supported clipboard formats. Existing formulas, Excel thumbnail sizing, STEP authority and other workflows remain unchanged. Build/install/publication are verified separately. |
+| V5.98 | Multi-Assembly distinguishes AI request/read failure from a drawing without a material grade. Unspecified grades require the user's manual choice; no alloy is invented. STEP geometry and quantity, existing pricing, Copy, Excel and workspace layout remain unchanged. Build/install/publication are verified separately. |
+| V5.99 | New Home Excel thumbnail width/height and fresh image row/column footprint are 70% of V5.98 (30% smaller). Existing rows/images are not resized; an existing wider column is retained when older large images need it. PDF/JPG and Multi-Assembly sizes and behavior, pricing, Copy and STEP authority remain unchanged. Build/install/publication are verified separately. |
+| V5.100 | Multi-Assembly shows actual per-part STEP thumbnails below Type. Multi-Assembly and PDF/JPG thumbnails show 5x hover previews, viewport-clamped when needed and hidden on mouse leave. Home/PDF Excel image sizing, Copy image/text separation, formulas, STEP geometry/quantity authority and other workflows remain unchanged. Build/install/publication are verified separately. |
+| V5.101 | Multi-Assembly Excel embeds actual per-part STEP images at the same compact size as Home (81.9 px maximum / 68.25 pt image row / 13.65 image-column width). Existing prices, STEP-authoritative quantities, Copy, Home sizing and PDF/JPG Excel sizing remain unchanged. Build/install/publication are verified separately. |
+| V6.00 | Release naming promoted to V6.00 (semver 6.0.0) by owner request. Includes compact per-part STEP images in Multi-Assembly Excel and preserves Home/PDF image sizing, STEP-authoritative quantity, pricing, Copy and all existing workflows. Build/install/publication are verified separately. |
+
+| V6.01 | Newly created Home, PDF/JPG and Multi-Assembly Excel export worksheets are placed first and opened as the active tab. Existing session appends, sheet identities, data, images and pricing remain unchanged. |
+| V6.02 | **Current source** — Stability, performance and security hardening across Desktop, Backend and Website: clean Python backend shutdown and restart-deadlock fix, cached Hardware ID with Windows 11 MachineGuid fallback (preserving existing WMIC IDs), on-demand 3D WebGL rendering with race-safe STEP preview loading, faster BYOK PDF/JPG analysis without per-file webAuth round-trips, safe Excel file opening, rotating Python logs and static allowlist, SQLite busy_timeout, production JWT fail-closed, website proxy timeout, localized EN/TH metadata and Terms page. Pricing formulas, STEP authority, Copy and Excel layouts remain unchanged. |
 
 ---
 
@@ -157,10 +190,10 @@ parts in seconds instead of hours, by combining:
 - **`usage_log`** — `id, user_id, day_key, file_type, file_name, file_size, device_token_id, created_at, via_proxy, engine, model` *(V5.9: via_proxy/engine/model added)*
 
 ### Plans
-| Plan | Daily limit | Validity | Online? |
+| Plan | Quota window | Validity | Online? |
 |---|---|---|---|
-| `free` | 3 files | Lifetime | Required |
-| `monthly` | 30 files | 30 days | Required |
+| `free` | 15 STEP files/Bangkok calendar month | Lifetime | Required |
+| `monthly` | 30 files/day | 30 days | Required |
 | `yearly` | unlimited | 455 days | Offline OK (license.dat) |
 | `lifetime` | unlimited | 36500 days | Offline OK (license.dat) |
 
@@ -185,7 +218,7 @@ parts in seconds instead of hours, by combining:
 - `POST /api/quota/log` — log 1 file processed
 
 ### AI
-- `POST /api/aey-analyze` — image/PDF analysis (Gemini → OpenRouter → OpenAI fallback chain). Uses keys from `api_config.json`
+- `POST /api/aey-analyze` — image/PDF analysis using the saved provider and model from `api_config.json`; no automatic cross-provider/model fallback
 - `POST /api/chat` — material consultation chat
 - `GET /api/config/ai` / `POST /api/config/ai` — local AI key config
 - `POST /api/ai/proxy/analyze` — *(reserved, not active)* shared company key proxy
@@ -211,9 +244,10 @@ parts in seconds instead of hours, by combining:
 
 ### Pricing & Plans (constants)
 ```js
-PLAN_LIMITS         = { free: 3, monthly: 30, yearly: null, lifetime: null }
+FREE_MONTHLY_LIMIT  = 15
+PLAN_LIMITS         = { free: FREE_MONTHLY_LIMIT, monthly: 30, yearly: null, lifetime: null }
 PLAN_VALIDITY_DAYS  = { monthly: 30, yearly: 455, lifetime: 36500 }
-PLAN_AMOUNT_THB     = { monthly: 445, yearly: 4450, lifetime: 26700 }
+PLAN_AMOUNT_THB     = { monthly: 890, yearly: 8900, lifetime: 53400 }
 ```
 
 ---
@@ -296,20 +330,24 @@ vercel deploy --prod --yes --archive=tgz
 
 ## 10. AI Pipeline (PDF/JPG analysis)
 
-**Provider chain (`/api/aey-analyze`):** Gemini → OpenRouter → OpenAI
-- **Gemini:** multi-key rotation, model from `AI_CONFIG.gemini.model` (default `gemini-2.0-flash-exp`)
-- **OpenRouter:** fallback when all Gemini keys exhausted; expanded model list in V5.10
-- **OpenAI:** *(V5.10+)* native GPT API integration as third fallback
+**Provider selection (`/api/aey-analyze`, `/api/chat`):** use the explicitly saved provider and that provider's saved model. Supported providers are Gemini, OpenRouter, and OpenAI.
+- Provider/model/credentials are snapshotted before asynchronous work; an error must not trigger another provider or model.
+- Gemini may rotate the user's configured Gemini keys for retryable failures; this stays within the selected provider/model.
+- Legacy settings without a provider derive an initial provider from existing configured keys. Save an explicit choice in Settings; this compatibility rule is not an error fallback.
+- Missing/invalid keys, unsupported models, timeouts, and exhausted quota are reported to the user. A switch requires the user's settings choice.
 
-**V5.12 Quick-Wins (in `PDF_JPG_Costify.html`):**
-- File-hash cache (LRU 100) — `localStorage` keyed by `aey:v1:auto:<sha256>`
+**PDF/JPG processing (retained and hardened in V5.93):**
+- File-hash cache (LRU 100); cached analysis is scoped to the selected provider/model so a settings change cannot silently reuse another provider's result
 - Image resize to 2048px before sending if file > 500KB
 - Connection pre-warm on mount
 - ETA timer based on rolling 5-file average
-- Worker pool concurrency=3
+- AI worker pool concurrency=3; preview rendering has a separate concurrency=2 queue with cancellation and stale-result rejection
 - Per-row elapsed-time badge
+- V5.94 drawing analysis gives Gemini up to 180 seconds. Failed PDF/JPG files can be retried explicitly without clearing successful rows; no automatic cross-provider/model switch is introduced.
+- Multi-Assembly pairs revision-suffixed filenames conservatively and can enrich one matched single-page drawing; STEP geometry and quantity remain authoritative. A generic Aluminum label must remain unresolved until the user chooses the actual grade.
+- V5.95 recognizes explicit same-grade material spellings (for example Aluminium5083 → configured A5083), not an arbitrary nearest alloy. When no reliable configured material matches, keep the row unresolved and tell the user to choose material. Step 4 is gray only after at least one real AI request succeeds, even with unresolved material; local PDF matching alone, no eligible target or total API failure is not AI completion. Gray does not guarantee all materials or prices are valid.
 
-**Bring-your-own-key only.** Company-shared AI proxy infrastructure is built but disabled — re-enable by setting `SHARED_*_API_KEY` env vars on VPS.
+**Bring-your-own-key only.** Installer defaults, screenshots, guides, logs, and shared backups must never contain user API keys. Users configure their own credentials after installation. Shared company AI proxy endpoints remain reserved/inactive; do not enable them without explicit owner approval.
 
 ---
 
@@ -352,7 +390,8 @@ ssh root@72.62.254.216 "sqlite3 /root/.cnc-costify/data/cnc.db 'SELECT ...'"
 3. **License.dat keys:** Current = `admin-key-2026` (V5.2+). Legacy `admin-key-2025` still in `LEGACY_KEYS` for backward compat. Never remove legacy.
 4. **Hardware ID binding** — 1 license = 1 device. To move, contact admin (no self-service).
 5. **Free plan policy (V5.10+):** ALL plans must bring their own API key. Company does NOT provide free AI.
-6. **iframe sub-frame access:** `window.webAuth` and `window.api` available inside PDF_JPG iframe via Electron's `webPreferences`.
+   Free usage is limited to 15 STEP files per Bangkok calendar month; there is no per-day limit, and PDF/JPG or Multi-Assembly require a paid plan.
+6. **iframe access:** trusted app frames use validated Electron IPC/parent bridges. Do not expose privileged APIs to arbitrary iframe origins; preserve sender/owner checks.
 7. **Storage events:** Used to cross-sync iframe ↔ main window when settings change.
 
 ---
