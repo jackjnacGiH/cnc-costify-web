@@ -38,12 +38,12 @@ test('current illustrated guide retains eleven chapters and existing local illus
   assert.ok(guide.includes('ภาพอ้างอิง V5.89'));
   for (const name of ['pdf-jpg-v5100-original.png', 'multi-assembly-v5100-original.png', 'multi-assembly-hover-v5100-original.png']) assert.ok(guide.includes(name));
   for (const text of [download, guide]) {
-    assert.match(text, /713,399,109 bytes/);
-    assert.match(text, /5691FAF656F726676BA1ABCEF6B468BB4A0264FCDFF25EF2A1D1E53BB3DA4D6F/);
+    assert.match(text, /713,399,248 bytes/);
+    assert.match(text, /6B4B81056C930E3B822B453C582910A4CA211DEEDD96F8E7FC9ABC0A48C28A00/);
     assert.match(text, /NotSigned/);
     assert.match(text, /Authenticode/);
   }
-  assert.match(download, /built and verified on 8 December 2026/);
+  assert.match(download, /built and verified on 14 December 2026/);
   assert.match(download, /prior-version reference screenshots/);
   assert.doesNotMatch(download, /source is being prepared for release|must be verified after building|publication are not yet confirmed/);
   assert.doesNotMatch(download, /65DEBDF103DE84F139EF742B72DFF29EB68F955BC6A47F0099AB0C05CE7002C7/);
@@ -117,7 +117,7 @@ test('current source keeps earlier manual archives while adding current release 
   const archive = read('website/public/downloads/CNC-Costify-V5.95-User-Guide-TH.html');
   assert.match(archive, /คู่มือ V5\.95/);
   assert.match(archive, /Copy ข้อความของแถว/);
-  assert.match(guide, /8 ธันวาคม 2569/);
+  assert.match(guide, /14 ธันวาคม 2569/);
   assert.match(read('website/public/downloads/CNC-Costify-V6.01-User-Guide-TH.html'), /3 ธันวาคม 2569/);
   assert.match(read('website/public/downloads/CNC-Costify-V6.00-User-Guide-TH.html'), /17 ตุลาคม 2569/);
   const priorGuide = read('website/public/downloads/CNC-Costify-V5.96-User-Guide-TH.html');
