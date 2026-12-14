@@ -293,3 +293,70 @@ test('PDF/JPG Purchase keeps the 13 customer columns and exports only purchase p
     assert.equal(serialized.includes('DO-NOT-EXPORT-HISTORY'), false);
     assert.equal(serialized.includes('DO-NOT-EXPORT'), false);
 });
+
+test('PDF/JPG Copy text reflects exclusive material include/exclude selection', () => {
+    const page = fs.readFileSync(path.join(__dirname, '..', 'PDF_JPG_Costify.html'), 'utf8');
+    const start = page.indexOf('function normalizeWireProcess(value)');
+    const end = page.indexOf('function shortPricingHash(value)', start);
+    assert.ok(start >= 0 && end > start);
+    const context = vm.createContext({
+        window: { CncQuoteSnapshot: require('../vendor/cnc-quote-snapshot') },
+        normalizePdfRowType: value => value || 'manufacture',
+        parseStockInfo: value => ({ valid: true, dims: String(value).split(/[x×*]/i).map(Number) }),
+        Number,
+        String,
+        Math,
+    });
+    vm.runInContext(`${page.slice(start, end)}\nthis.buildPdfQuoteClipboardText=buildPdfQuoteClipboardText;`, context);
+
+    const includedTh = context.buildPdfQuoteClipboardText({
+        pricingValid: true, type: 'manufacture', partName: 'ROLLER CONVEYOR',
+        material: 'S45C', weightKg: 83.21, sizeMat: '100x1350', qty: 1,
+        unitMaterial: 5420, unitCnc: 25730, priceEa: 31150, totalCost: 31150,
+        excludeMaterial: false,
+    }, 'th');
+    assert.match(includedTh, /Material Cost: 5,420\.00 บาท/);
+    assert.match(includedTh, /ราคาที่เสนอรวม Mat' แล้ว/);
+    assert.doesNotMatch(includedTh, /เฉพาะค่า CNC\+Process ไม่รวม Mat'/);
+
+    const excludedTh = context.buildPdfQuoteClipboardText({
+        pricingValid: true, type: 'manufacture', partName: 'ROLLER CONVEYOR',
+        material: 'S45C', weightKg: 83.21, sizeMat: '100x1350', qty: 1,
+        unitMaterial: 0, unitCnc: 25730, priceEa: 25730, totalCost: 25730,
+        excludeMaterial: true,
+    }, 'th');
+    assert.doesNotMatch(excludedTh, /Material Cost:/);
+    assert.match(excludedTh, /ราคาชิ้นงาน: 25,730\.00 บาท\/Ea\./);
+    assert.match(excludedTh, /ราคาที่เสนอ เฉพาะค่า CNC\+Process ไม่รวม Mat'/);
+
+    const excludedEn = context.buildPdfQuoteClipboardText({
+        pricingValid: true, type: 'manufacture', partName: 'ROLLER CONVEYOR',
+        material: 'S45C', weightKg: 83.21, sizeMat: '100x1350', qty: 1,
+        unitMaterial: 0, unitCnc: 25730, priceEa: 25730, totalCost: 25730,
+        excludeMaterial: true,
+    }, 'en');
+    assert.match(excludedEn, /Price for CNC\+Process only, excludes Mat'/);
+});
+
+test('PDF/JPG Excel export records excluded-material status in notes while keeping unitMaterial blank', () => {
+    const thTable = CustomerExport.buildPdfTable([{
+        fileName: 'RI-1010-001-A.pdf', partName: 'ROLLER CONVEYOR', partNo: 'RI-1010-001-A',
+        material: 'S45C', sizeMat: '100x1350', qty: 1,
+        unitMaterial: 0, unitCnc: 25730, priceEa: 25730, totalCost: 25730,
+        excludeMaterial: true,
+        technicalNotesTH: 'ตรวจ tolerance ผิวแล้ว',
+    }], { language: 'th' });
+    const thRow = thTable.rows[0];
+    assert.equal(thRow[FIXED_KEYS.indexOf('unitMaterial')], '');
+    assert.equal(thRow[FIXED_KEYS.indexOf('cncProcessEa')], 25730);
+    assert.equal(thRow[FIXED_KEYS.indexOf('priceEa')], 25730);
+    assert.match(thRow[FIXED_KEYS.indexOf('notes')], /ราคาที่เสนอ เฉพาะค่า CNC\+Process ไม่รวม Mat'/);
+
+    const enTable = CustomerExport.buildPdfTable([{
+        fileName: 'RI-1010-001-A.pdf', partName: 'ROLLER CONVEYOR', partNo: 'RI-1010-001-A',
+        material: 'S45C', sizeMat: '100x1350', qty: 1,
+        unitMaterial: 0, unitCnc: 25730, priceEa: 25730, totalCost: 25730,
+        excludeMaterial: true,
+    }], { language: 'en' });
+    assert.match(enTable.rows[0][FIXED_KEYS.indexOf('notes')], /Price for CNC\+Process only, excludes Mat'/);
+});

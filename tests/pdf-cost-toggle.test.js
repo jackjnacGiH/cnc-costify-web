@@ -137,3 +137,96 @@ test('PDF analysis, recompute, row controls, and header controls keep the option
     assert.match(source, /toggleSelectedPriceOption\('includeSetupCost'\)/);
     assert.match(source, /reviewStatus: 'review',[\s\S]{0,100}reviewedAt: null,[\s\S]{0,100}reviewedBy: null/);
 });
+
+function recomputeApi() {
+    const start = source.indexOf('function parseStockDims(input)');
+    const end = source.indexOf('const TRANSLATIONS =', start);
+    assert.ok(start >= 0 && end > start, 'PDF recompute dependencies before TRANSLATIONS must be discoverable');
+    const recomputeStart = source.indexOf('function shortPricingHash(value)');
+    const recomputeEnd = source.indexOf('function resolvePdfPartLibraryApi()', recomputeStart);
+    assert.ok(recomputeStart > end && recomputeEnd > recomputeStart, 'PDF recompute block must be discoverable');
+
+    const pricing = require('../vendor/cnc-pricing-engine');
+    const context = {
+        window: { CncPricing: pricing },
+        globalThis: { CncPricing: pricing },
+        localStorage: { getItem: () => null },
+        Number,
+        String,
+        Math,
+        Array,
+        Set,
+        Map,
+        Object,
+        JSON,
+    };
+    context.globalThis = context;
+    context.normalizeMachiningSettings = v => v || { mode: 'removal', hourlyRate: 400 };
+    context.normalizeWireProcess = v => (v && v !== 'noOption' ? v : 'noOption');
+    vm.createContext(context);
+    vm.runInContext(`
+        ${source.slice(start, end)}
+        ${source.slice(recomputeStart, recomputeEnd)}
+        this.recompute = recompute;
+    `, context);
+    return context.recompute;
+}
+
+test('PDF excludeMaterial defaults to false, deducts material cleanly when true, and restores when unchecked', () => {
+    const recompute = recomputeApi();
+    const densities = { S45C: 7.85 };
+    const prices = { S45C: { price: 85, unit: 'kg' } };
+    const groups = [{ id: 'steel', name: 'Carbon Steel', materials: ['S45C'], multiplier: 0.015 }];
+    const startPrices = { material: 0, cnc: 300, cncSetup: 0 };
+    const coatingPrices = {};
+    const processPrices = { grinding: 0, sandblast: 0, wireCut: 0 };
+    const machiningSettings = { mode: 'removal', hourlyRate: 400 };
+    const baseRow = {
+        fileId: 'row-1',
+        fileName: 'RI-1010-001-A.pdf',
+        type: 'manufacture',
+        material: 'S45C',
+        sizeMat: '100x1350',
+        stockShape: 'round',
+        qty: 1,
+        removalRatio: 0.65,
+        precisionBase: 1.0,
+        coating: 'noOption',
+        surface: 'noOption',
+        wireCut: 'noOption',
+        manualCnc: '',
+        useMaterialMinimum: false,
+        includeSetupCost: false,
+    };
+
+    const included = recompute(baseRow, densities, prices, groups, 1.0, startPrices, coatingPrices, processPrices, machiningSettings);
+    assert.equal(included.excludeMaterial, false);
+    assert.ok(included.unitMaterial > 0);
+    assert.equal(included.unitMaterial, included.unitMaterialCalculated);
+    assert.equal(included.priceEa, included.quantityBreaks[0].priceEa);
+
+    const excluded = recompute({ ...included, excludeMaterial: true }, densities, prices, groups, 1.0, startPrices, coatingPrices, processPrices, machiningSettings);
+    assert.equal(excluded.excludeMaterial, true);
+    assert.equal(excluded.unitMaterial, 0);
+    assert.equal(excluded.unitMaterialActual, included.unitMaterialActual);
+    assert.equal(excluded.unitMaterialCalculated, included.unitMaterialCalculated);
+    assert.equal(excluded.priceEa, Math.ceil((excluded.unitCnc + excluded.unitSetup + excluded.unitCoating + excluded.unitSurface + excluded.unitWireCut) / 10) * 10);
+    assert.ok(excluded.priceEa < included.priceEa);
+    assert.equal(excluded.totalCost, excluded.priceEa * excluded.qty);
+    assert.equal(excluded.quantityBreaks[0].priceEa, excluded.priceEa);
+
+    const restored = recompute({ ...excluded, excludeMaterial: false }, densities, prices, groups, 1.0, startPrices, coatingPrices, processPrices, machiningSettings);
+    assert.equal(restored.excludeMaterial, false);
+    assert.equal(restored.unitMaterial, included.unitMaterial);
+    assert.equal(restored.priceEa, included.priceEa);
+    assert.equal(restored.totalCost, included.totalCost);
+});
+
+test('PDF WorkingResultRow renders mutually exclusive material quote checkboxes below Copy', () => {
+    assert.match(source, /role="group"\s+aria-label=\{`material-quote-mode-\$\{res\.fileName\}`\}/);
+    assert.match(source, /aria-label=\{`exclude-material-\$\{res\.fileName\}`\}[\s\S]{0,180}checked=\{excludeMaterial\}[\s\S]{0,120}onChange=\{\(\) => \{ if \(!excludeMaterial\) onUpdate\(res\.fileId, 'excludeMaterial', true\); \}\}/);
+    assert.match(source, /aria-label=\{`include-material-\$\{res\.fileName\}`\}[\s\S]{0,180}checked=\{!excludeMaterial\}[\s\S]{0,120}onChange=\{\(\) => \{ if \(excludeMaterial\) onUpdate\(res\.fileId, 'excludeMaterial', false\); \}\}/);
+    const copyIndex = source.indexOf('onClick={() => onCopy(res)}');
+    const groupIndex = source.indexOf('material-quote-mode-${res.fileName}');
+    assert.ok(copyIndex > 0 && groupIndex > copyIndex, 'material checkboxes must appear below the Copy button');
+});

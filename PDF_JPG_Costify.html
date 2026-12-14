@@ -661,6 +661,7 @@
                     exportInvalidRows: (n) => `ยังมี ${n} แถวที่คำนวณราคาไม่ได้ กรุณาแก้ข้อมูลก่อน Export`,
                     oneFileRule: '<b>หลักการ:</b> PDF/JPG วิเคราะห์แยกทีละไฟล์หรือทีละภาพ · AI เติมข้อมูลเริ่มต้น · Engineer ตรวจวัสดุ, Stock Size, Removal, Precision และ Process ก่อนใช้ราคา',
                     copyQuote: 'Copy', copiedQuote: 'คัดลอกภาพพร้อมข้อความเสนอราคาแล้ว', copiedTextOnly: 'คัดลอกข้อความแล้ว แต่ยังไม่มีภาพที่พร้อมใช้ กรุณารอภาพและลอง Copy อีกครั้ง', copyFailed: 'Copy ไม่สำเร็จ', copyUnavailable: 'รายการนี้ยังไม่มีราคาที่พร้อมคัดลอก',
+                    includeMatNote: "ราคาที่เสนอรวม Mat' แล้ว", excludeMatNote: "ราคาที่เสนอ เฉพาะค่า CNC+Process ไม่รวม Mat'", materialExcludedBadge: "ไม่รวม Mat'",
                     aiEstBadge: 'AI ประมาณ ✏️',
                     aiEstTooltip: 'ค่านี้ประมาณโดย AI — โปรดตรวจสอบและแก้ไขให้ตรงกับ Stock Size จริง (เช่น จาก STEP file)',
                     sizeMatPlaceholder: 'เช่น 100x200x50',
@@ -762,6 +763,7 @@
                     exportInvalidRows: (n) => `${n} row(s) cannot be priced. Fix the required data before export.`,
                     oneFileRule: '<b>Principle:</b> PDF/JPG analyzes each file or image separately · AI provides editable starting values · Engineer verifies material, Stock Size, Removal, Precision, and processes before using the price.',
                     copyQuote: 'Copy', copiedQuote: 'Drawing and quote copied', copiedTextOnly: 'Text copied, but the preview is not ready. Wait for the image and try Copy again.', copyFailed: 'Copy failed', copyUnavailable: 'This row has no ready price to copy',
+                    includeMatNote: "Price includes Mat'", excludeMatNote: "Price for CNC+Process only, excludes Mat'", materialExcludedBadge: "Excludes Mat'",
                     aiEstBadge: 'AI Est. ✏️',
                     aiEstTooltip: 'AI estimated — please verify and correct to match actual Stock Size (e.g. from STEP file)',
                     sizeMatPlaceholder: 'e.g. 100x200x50',
@@ -867,7 +869,12 @@
                 lines.push(`${th ? 'ราคาชิ้นงาน' : 'Unit price'}: ${quoteMoney(row.priceEa, lang)} ${th ? 'บาท/Ea.' : 'THB/Ea.'}`);
                 lines.push(`${th ? 'จำนวน' : 'Quantity'}: ${Number(row.qty) || 1} Ea.`);
                 lines.push(`${th ? 'ราคารวม' : 'Total'}: ${quoteMoney(row.totalCost, lang)} ${th ? 'บาท' : 'THB'}`);
-                if (normalizePdfRowType(row.type) !== 'purchase') lines.push(Number(row.unitMaterial) > 0 ? (th ? "ราคาที่เสนอรวม Mat' แล้ว" : 'Quoted price includes material') : (th ? "ราคาที่เสนอไม่รวม Mat'" : 'Quoted price excludes material'));
+                if (normalizePdfRowType(row.type) !== 'purchase') {
+                    const materialExcluded = row.excludeMaterial === true || !(Number(row.unitMaterial) > 0);
+                    lines.push(materialExcluded
+                        ? (th ? "ราคาที่เสนอ เฉพาะค่า CNC+Process ไม่รวม Mat'" : "Price for CNC+Process only, excludes Mat'")
+                        : (th ? "ราคาที่เสนอรวม Mat' แล้ว" : "Price includes Mat'"));
+                }
                 if (processNames.length) lines.push('', `Note. ${th ? 'รวมงาน' : 'Includes'} ${processNames.join(' | ')}`);
                 return lines.join('\n');
             }
@@ -888,8 +895,8 @@
                 const sp  = startPrices || { material: 0, cnc: 0, cncSetup: 0 };
                 if (type === 'ignore') {
                     return { ...res, type, qty, selected: false, reviewStatus: 'verified', pricingValid: true, pricingIssues: [],
-                        manualCnc: '', useMaterialMinimum: false, includeSetupCost: false,
-                        unitMaterialActual: 0, unitMaterial: 0, unitCncBeforeDiscount: 0, unitCnc: 0, unitSetup: 0,
+                        manualCnc: '', useMaterialMinimum: false, includeSetupCost: false, excludeMaterial: false,
+                        unitMaterialActual: 0, unitMaterialCalculated: 0, unitMaterial: 0, unitCncBeforeDiscount: 0, unitCnc: 0, unitSetup: 0,
                         unitCoating: 0, unitSurface: 0, unitWireCut: 0, setupTotal: 0,
                         priceEa: 0, totalCost: 0, quantityBreaks: [], fromSystem: false, cncFromSystem: false };
                 }
@@ -906,8 +913,8 @@
                         purchasePrice, priceCurrency: currency,
                         reviewStatus: pricingValid ? (res.reviewStatus || 'review') : 'review',
                         pricingValid, pricingIssues,
-                        manualCnc: '', useMaterialMinimum: false, includeSetupCost: false,
-                        unitMaterialActual: 0, unitMaterial: 0, unitCncBeforeDiscount: 0, unitCnc: 0, unitSetup: 0,
+                        manualCnc: '', useMaterialMinimum: false, includeSetupCost: false, excludeMaterial: false,
+                        unitMaterialActual: 0, unitMaterialCalculated: 0, unitMaterial: 0, unitCncBeforeDiscount: 0, unitCnc: 0, unitSetup: 0,
                         unitCoating: 0, unitSurface: 0, unitWireCut: 0, setupTotal: 0,
                         priceEa: purchasePrice, totalCost, quantityBreaks: [], fromSystem: false, cncFromSystem: false,
                         matCapped: false, cncCapped: false, coatingCalcDetail: null };
@@ -941,10 +948,12 @@
                 if (!matCalc) issues.push('material_cost_unavailable');
                 const minMaterial = typeof sp.material === 'number' ? sp.material : 0;
                 const useMaterialMinimum = res.useMaterialMinimum === true;
+                const excludeMaterial = res.excludeMaterial === true;
                 const materialPrice = resolveMaterialUnitPrice(matCalc, minMaterial, useMaterialMinimum);
                 const unitMaterialActual = materialPrice.actual;
-                const unitMaterial = materialPrice.unit;
-                const matCapped = materialPrice.minimumApplied;
+                const unitMaterialCalculated = materialPrice.unit;
+                const unitMaterial = excludeMaterial ? 0 : unitMaterialCalculated;
+                const matCapped = !excludeMaterial && materialPrice.minimumApplied;
 
                 // ── CNC cost — shared Removal/Hourly pricing core ──────────────
                 const minCnc        = typeof sp.cnc === 'number' ? sp.cnc : 0;
@@ -1033,8 +1042,8 @@
                 const resolvedStockShape = stock.valid ? stock.shape : stockShape;
                 return { ...res, type, material, stockShape: resolvedStockShape, stockParseWarning: stock.warning || '', wireCut, qty, selected: res.selected !== false,
                          reviewStatus: pricingValid ? (res.reviewStatus || 'review') : 'review',
-                         manualCnc: hasManualCnc ? Number(res.manualCnc) : '', useMaterialMinimum, includeSetupCost,
-                         unitMaterialActual, unitMaterial,
+                         manualCnc: hasManualCnc ? Number(res.manualCnc) : '', useMaterialMinimum, includeSetupCost, excludeMaterial,
+                         unitMaterialActual, unitMaterialCalculated, unitMaterial,
                          unitCncBeforeDiscount: unitCncBase, unitCnc, unitSetup, unitCoating, unitSurface, unitWireCut, priceEa, totalCost,
                          cncQuantityDiscountPercent: discount.quantityPercent || 0,
                          cncHighValueEligible: discount.highValueEligible === true,
@@ -1863,7 +1872,7 @@
                     setWorkflowDone(prev => ({ ...prev, detail:true }));
                     setResults(prev => prev.map(r => {
                         if (r.fileId !== fileId) return r;
-                        const criticalFields = new Set(['type','partName','partNo','supplier','supplierPartNo','purchasePrice','material','sizeMat','stockShape','qty','removalRatio','precisionBase','coating','surface','wireCut','cncPricingModeOverride','manualMachiningHours','cncHourlyRate','manualCnc','useMaterialMinimum','includeSetupCost']);
+                        const criticalFields = new Set(['type','partName','partNo','supplier','supplierPartNo','purchasePrice','material','sizeMat','stockShape','qty','removalRatio','precisionBase','coating','surface','wireCut','cncPricingModeOverride','manualMachiningHours','cncHourlyRate','manualCnc','useMaterialMinimum','includeSetupCost','excludeMaterial']);
                         let normalizedValue = value;
                         if (field === 'type') normalizedValue = normalizePdfRowType(value);
                         if (field === 'purchasePrice') normalizedValue = String(value).trim() === '' ? 0 : purchaseMoney(value);
@@ -1878,6 +1887,7 @@
                                 updated.manualCnc = '';
                                 updated.useMaterialMinimum = false;
                                 updated.includeSetupCost = false;
+                                updated.excludeMaterial = false;
                             }
                         }
                         if (field === 'purchasePrice') {
@@ -2359,7 +2369,7 @@ Return ONLY a JSON object with keys:
                                   partLibraryAutoFillDisabled: false, partLibraryMatchStatus: '', partLibraryMatchType: '', partLibraryMatchCount: 0,
                                   stockShape: normalizeStockShape(data.stockShape, data.sizeMat), sizeMatEdited: false,
                                   coating: data.coating || 'noOption', surface: data.surface || 'noOption', wireCut: normalizeWireProcess(data.wireCut), manualCnc: '',
-                                  useMaterialMinimum: false, includeSetupCost: false,
+                                  useMaterialMinimum: false, includeSetupCost: false, excludeMaterial: false,
                                   unitMaterial, unitCnc: unitCncAI, removalRatio,
                                   priceEa, totalCost,
                                   technicalNotesTH, technicalNotesEN,
@@ -3085,6 +3095,7 @@ Return ONLY a JSON object with keys:
                 const isIgnore = rowType === 'ignore';
                 const useMaterialMinimum = res.useMaterialMinimum === true;
                 const includeSetupCost = res.includeSetupCost === true;
+                const excludeMaterial = res.excludeMaterial === true;
                 const configuredMaterialMinimum = Math.max(0, Number(startPrices?.material) || 0);
                 const configuredSetupTotal = Math.max(0, Number(startPrices?.cncSetup) || 0);
                 const issues = Array.isArray(res.pricingIssues) ? res.pricingIssues : [];
@@ -3184,15 +3195,22 @@ Return ONLY a JSON object with keys:
                         <td className="px-2 py-2 min-w-[125px]">{isMake ? <><select aria-label="wire-cut-edm" className={fieldClass} value={normalizeWireProcess(res.wireCut)} onChange={e=>onUpdate(res.fileId,'wireCut',e.target.value)}><option value="noOption">{t.noProcess}</option><option value="wireCut_drawing">{t.wireDrawing}</option><option value="edm_drawing">{t.edmDrawing}</option><option value="wireCut_edm_drawing">{t.wireEdmDrawing}</option></select>{processCost(t.wireCost,res.unitWireCut)}</> : <span className="text-slate-300">—</span>}</td>
                         <td className="px-2 py-2 text-right font-bold whitespace-nowrap">
                             {isMake ? <><button type="button"
-                                disabled={!isMake || res.fromSystem !== true}
+                                disabled={!isMake || res.fromSystem !== true || excludeMaterial}
                                 aria-label={`material-price-${res.fileName}`}
                                 aria-pressed={useMaterialMinimum}
                                 onClick={() => onUpdate(res.fileId, 'useMaterialMinimum', !useMaterialMinimum)}
-                                title={useMaterialMinimum ? t.materialMinimumOff : t.materialMinimumOn(fmt(configuredMaterialMinimum))}
-                                className={`ml-auto block rounded-md border px-2 py-1 text-right disabled:cursor-not-allowed disabled:opacity-60 ${useMaterialMinimum ? 'border-amber-400 bg-amber-50 text-amber-800' : 'border-transparent hover:border-indigo-300 hover:bg-indigo-50'}`}>
+                                title={excludeMaterial ? t.excludeMatNote : (useMaterialMinimum ? t.materialMinimumOff : t.materialMinimumOn(fmt(configuredMaterialMinimum)))}
+                                className={`ml-auto block rounded-md border px-2 py-1 text-right disabled:cursor-not-allowed disabled:opacity-60 ${excludeMaterial ? 'border-slate-200 bg-slate-100 text-slate-400' : useMaterialMinimum ? 'border-amber-400 bg-amber-50 text-amber-800' : 'border-transparent hover:border-indigo-300 hover:bg-indigo-50'}`}>
                                 {isValid ? `฿${fmt(res.unitMaterial)}` : '—'}
                             </button>
-                            {res.fromSystem === true && (
+                            {excludeMaterial && isValid && Number(res.unitMaterialCalculated) > 0 && (
+                                <div className="mt-0.5 text-[9px] text-slate-400 line-through">฿{fmt(res.unitMaterialCalculated)}</div>
+                            )}
+                            {excludeMaterial ? (
+                                <div className="mt-0.5 text-[9px] font-black text-rose-600">
+                                    {t.materialExcludedBadge}
+                                </div>
+                            ) : res.fromSystem === true && (
                                 <div className={`mt-0.5 text-[9px] font-black ${useMaterialMinimum ? 'text-amber-600' : 'text-emerald-600'}`}>
                                     {useMaterialMinimum ? t.materialMinimumOn(fmt(configuredMaterialMinimum)) : t.actualMaterial}
                                 </div>
@@ -3243,9 +3261,33 @@ Return ONLY a JSON object with keys:
                             )}
                         </td>
                         <td className="px-2 py-2 text-right font-black text-emerald-700 whitespace-nowrap">{isIgnore ? '—' : isValid ? `฿${isPurchase ? fmtPurchase(res.totalCost) : fmt(res.totalCost)}` : '—'}</td>
-                        <td className="px-2 py-2 min-w-[180px]">
+                        <td className="px-2 py-2 min-w-[215px]">
                             <textarea aria-label="engineering-notes" className={`${fieldClass} min-h-[48px] resize-y font-normal`} value={lang==='th'?(res.technicalNotesTH||res.technicalNotes||''):(res.technicalNotesEN||res.technicalNotes||'')} onChange={e=>onUpdate(res.fileId,lang==='th'?'technicalNotesTH':'technicalNotesEN',e.target.value)}/>
                             <button type="button" disabled={!isValid || !(Number(res.priceEa) > 0)} onClick={() => onCopy(res)} className="mt-1 w-full rounded-md border border-emerald-300 bg-emerald-50 px-2 py-1 text-[10px] font-black text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40">📋 {t.copyQuote}</button>
+                            {isMake && (
+                                <div className="mt-1.5 space-y-1 rounded-md border border-slate-200 bg-slate-50/80 px-2 py-1.5 text-[10px] leading-snug" role="group" aria-label={`material-quote-mode-${res.fileName}`}>
+                                    <label className={`flex cursor-pointer items-start gap-1.5 select-none ${excludeMaterial ? 'font-black text-rose-700' : 'font-semibold text-slate-600 hover:text-slate-800'}`}>
+                                        <input
+                                            type="checkbox"
+                                            aria-label={`exclude-material-${res.fileName}`}
+                                            className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-rose-600 cursor-pointer"
+                                            checked={excludeMaterial}
+                                            onChange={() => { if (!excludeMaterial) onUpdate(res.fileId, 'excludeMaterial', true); }}
+                                        />
+                                        <span>{t.excludeMatNote}</span>
+                                    </label>
+                                    <label className={`flex cursor-pointer items-start gap-1.5 select-none ${!excludeMaterial ? 'font-black text-blue-700' : 'font-semibold text-slate-600 hover:text-slate-800'}`}>
+                                        <input
+                                            type="checkbox"
+                                            aria-label={`include-material-${res.fileName}`}
+                                            className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-blue-600 cursor-pointer"
+                                            checked={!excludeMaterial}
+                                            onChange={() => { if (excludeMaterial) onUpdate(res.fileId, 'excludeMaterial', false); }}
+                                        />
+                                        <span>{t.includeMatNote}</span>
+                                    </label>
+                                </div>
+                            )}
                         </td>
                     </tr>
                 );

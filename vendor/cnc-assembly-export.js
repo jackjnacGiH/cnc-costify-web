@@ -169,6 +169,11 @@
         }
         if (row.type !== 'manufacture') return cleanText(row.notes);
         var additions = [];
+        if (row.excludeMaterial === true) {
+            additions.push(language === 'th'
+                ? "ราคาที่เสนอ เฉพาะค่า CNC+Process ไม่รวม Mat'"
+                : "Price for CNC+Process only, excludes Mat'");
+        }
         var setupNote = setupIncludedNote(row, language);
         if (setupNote) additions.push(setupNote);
         if (moneyCents(row.unitCoating) > 0) {
