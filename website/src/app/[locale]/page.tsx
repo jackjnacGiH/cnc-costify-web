@@ -60,34 +60,34 @@ function HomePageContent({ locale }: { locale: string }) {
   const workflowCards = locale === "th"
     ? [
         {
-          number: "01", title: "Single STEP", icon: FileBox, image: "/cnc-current-v589.jpg",
+          number: "01", title: "Single STEP", icon: FileBox, image: "/screenshots/v602-home-dualtone.png",
           desc: "อ่าน Geometry ของชิ้นงานเดี่ยว คำนวณ Volume, Stock Size และ Removal % ก่อนเลือกวัสดุและ Process",
           tags: ["OpenCASCADE", "Box / Cylinder", "Containment Check"],
         },
         {
-          number: "02", title: "Multi-Assembly", icon: Layers3, image: "/guide/multi-assembly-v5100-original.png",
+          number: "02", title: "Multi-Assembly", icon: Layers3, image: "/screenshots/v602-multi-assembly-dualtone.png",
           desc: "เลือกหลาย STEP และ PDF คู่กัน ยึด Geometry/จำนวนจาก STEP อ่าน Material และข้อกำหนดจาก Drawing พร้อมแจ้งให้ตรวจเมื่อข้อมูลยังไม่ครบ",
           tags: ["STEP Quantity", "Bulk Type", "STEP EXACT"],
         },
         {
-          number: "03", title: "PDF / JPG", icon: ScanLine, image: "/guide/pdf-jpg-v5100-original.png",
+          number: "03", title: "PDF / JPG", icon: ScanLine, image: "/screenshots/v602-pdf-jpg-dualtone.png",
           desc: "อ่านแบบ PDF/JPG/PNG หลายไฟล์ มีรูปใต้ชื่อไฟล์และ Copy ภาพพร้อมใบราคาต่อแถว (ขึ้นกับแอปปลายทาง) หาก Error ลองใหม่เฉพาะไฟล์นั้นโดยคงผลสำเร็จเดิม",
           tags: ["Drawing Sheet", "AI Extraction", "Editable Table"],
         },
       ]
     : [
         {
-          number: "01", title: "Single STEP", icon: FileBox, image: "/cnc-current-v589.jpg",
+          number: "01", title: "Single STEP", icon: FileBox, image: "/screenshots/v602-home-dualtone.png",
           desc: "Read a single part's geometry, calculate volume, stock size, and removal before selecting materials and processes.",
           tags: ["OpenCASCADE", "Box / Cylinder", "Containment Check"],
         },
         {
-          number: "02", title: "Multi-Assembly", icon: Layers3, image: "/guide/multi-assembly-v5100-original.png",
+          number: "02", title: "Multi-Assembly", icon: Layers3, image: "/screenshots/v602-multi-assembly-dualtone.png",
           desc: "Pair multiple STEP and PDF files, retain STEP geometry/quantity, and read material or manufacturing controls from drawings while flagging incomplete data.",
           tags: ["STEP Quantity", "Bulk Type", "STEP EXACT"],
         },
         {
-          number: "03", title: "PDF / JPG", icon: ScanLine, image: "/guide/pdf-jpg-v5100-original.png",
+          number: "03", title: "PDF / JPG", icon: ScanLine, image: "/screenshots/v602-pdf-jpg-dualtone.png",
           desc: "Read multiple PDF/JPG/PNG drawings with previews below filenames and per-row image-plus-quote Copy (destination-dependent). Explicitly retry an error without clearing successful results.",
           tags: ["Drawing Sheet", "AI Extraction", "Editable Table"],
         },
@@ -323,7 +323,7 @@ function HomePageContent({ locale }: { locale: string }) {
             {workflowCards.map(({ number, title, icon: Icon, image, desc, tags }) => (
               <article key={title} className="group overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg shadow-slate-900/5 transition hover:-translate-y-1 hover:border-blue-300 hover:shadow-2xl">
                 <div className="relative aspect-[16/9] overflow-hidden border-b border-slate-200 bg-slate-100">
-                  <Image src={image} alt={`${title} CNC Costify AI — ${locale === "th" ? "ภาพอ้างอิงรุ่นก่อน" : "versioned application screenshot"}`} fill sizes="(max-width: 1024px) 100vw, 33vw" className="object-cover object-top transition duration-500 group-hover:scale-[1.02]" />
+                  <Image src={image} alt={`${title} CNC Costify AI V6.02 — ${locale === "th" ? "ภาพหน้าจอจริง Dual-Tone UI" : "Dual-Tone UI screenshot"}`} fill sizes="(max-width: 1024px) 100vw, 33vw" className="object-cover object-top transition duration-500 group-hover:scale-[1.02]" />
                   <span className="absolute left-4 top-4 rounded-full bg-slate-950/85 px-3 py-1 text-xs font-black tracking-widest text-white backdrop-blur">{number}</span>
                 </div>
                 <div className="p-6">
@@ -389,13 +389,13 @@ function HomePageContent({ locale }: { locale: string }) {
               {tPrev("title")}
             </h2>
             <p className="text-lg text-slate-600 max-w-2xl mx-auto">{tPrev("subtitle")}</p>
-            <p className="mt-3 text-sm text-slate-500">{locale === "th" ? "ภาพอ้างอิง V5.89/V5.64 ใช้ประกอบการทำงาน ข้อความอธิบาย V6.02; บางตำแหน่งปุ่มและหน้าตาอาจต่างจากรุ่นที่ติดตั้ง" : "V5.89/V5.64 reference illustrations explain the workflow; text describes V6.02. Some controls differ from the installed version."}</p>
+            <p className="mt-3 text-sm text-slate-500">{locale === "th" ? "ภาพหน้าจอ UI แสดง CNC Costify AI V6.02 (Industrial Dual-Tone UI) ด้วยข้อมูลตัวอย่างสังเคราะห์ (ส่วนภาพตัวอย่าง Excel ใช้โครงร่างอ้างอิงจาก V5.89)" : "UI screenshots show CNC Costify AI V6.02 (Industrial Dual-Tone UI) with synthetic sample data (the Excel spotlight uses the V5.89 reference layout)."}</p>
           </div>
 
           <div className="space-y-20 md:space-y-28">
             <SpotlightRow
-              imgSrc="/cnc-current-v589.jpg"
-              imgAlt="CNC Costify AI — Main / STEP volume calculator"
+              imgSrc="/screenshots/v602-home-dualtone.png"
+              imgAlt={locale === "th" ? "CNC Costify AI V6.02 (Industrial Dual-Tone UI) — หน้าหลักคำนวณ STEP พร้อม 3D Preview" : "CNC Costify AI V6.02 (Industrial Dual-Tone UI) — Main / STEP volume calculator"}
               imgSide="left"
               accent="blue"
               badge={tPrev("spot1.badge")}
@@ -404,8 +404,8 @@ function HomePageContent({ locale }: { locale: string }) {
               bullets={[tPrev("spot1.b1"), tPrev("spot1.b2"), tPrev("spot1.b3")]}
             />
             <SpotlightRow
-              imgSrc="/guide/multi-assembly-v5100-original.png"
-              imgAlt="CNC Costify AI — Multi-Assembly engineer working table"
+              imgSrc="/screenshots/v602-multi-assembly-dualtone.png"
+              imgAlt={locale === "th" ? "CNC Costify AI V6.02 (Industrial Dual-Tone UI) — ตาราง Multi-Assembly และรูป STEP รายชิ้น" : "CNC Costify AI V6.02 (Industrial Dual-Tone UI) — Multi-Assembly engineer working table"}
               imgSide="right"
               accent="purple"
               badge="XCAF ASSEMBLY + BOM"
@@ -416,8 +416,8 @@ function HomePageContent({ locale }: { locale: string }) {
                 : ["STEP quantity is authoritative with visible PDF/BOM differences", "References to the same Product ID consolidate with PDF evidence; identical names with different IDs never merge", "Automatic part-number matching with Review for uncertain rows"]}
             />
             <SpotlightRow
-              imgSrc="/guide/pdf-jpg-v5100-original.png"
-              imgAlt="CNC Costify AI V5.64 — reference PDF/JPG AI analysis"
+              imgSrc="/screenshots/v602-pdf-jpg-dualtone.png"
+              imgAlt={locale === "th" ? "CNC Costify AI V6.02 (Industrial Dual-Tone UI) — วิเคราะห์แบบ PDF/JPG พร้อมตัวเลือก Mat' ใต้ปุ่ม Copy" : "CNC Costify AI V6.02 (Industrial Dual-Tone UI) — PDF/JPG AI analysis with Material checkboxes"}
               imgSide="left"
               accent="blue"
               badge={tPrev("spot2.badge")}
@@ -426,8 +426,8 @@ function HomePageContent({ locale }: { locale: string }) {
               bullets={[tPrev("spot2.b1"), tPrev("spot2.b2"), tPrev("spot2.b3")]}
             />
             <SpotlightRow
-              imgSrc="/settings-cnc-method-v589.jpg"
-              imgAlt="CNC Costify AI — CNC calculation settings with hourly rate and Rough / Finish parameters"
+              imgSrc="/screenshots/v602-settings-cnc-dualtone.png"
+              imgAlt={locale === "th" ? "CNC Costify AI V6.02 (Industrial Dual-Tone UI) — หน้าตั้งค่า Sidebar 3 กลุ่มและแผง 2 โซน" : "CNC Costify AI V6.02 (Industrial Dual-Tone UI) — 3-group Sidebar and 2-zone CNC Settings"}
               imgSide="right"
               accent="amber"
               badge={tPrev("spot3.badge")}
@@ -436,8 +436,8 @@ function HomePageContent({ locale }: { locale: string }) {
               bullets={[tPrev("spot3.b1"), tPrev("spot3.b2"), tPrev("spot3.b3")]}
             />
             <SpotlightRow
-              imgSrc="/screenshots/tolerance-v564.png"
-              imgAlt="CNC Costify AI V5.64 — reference Tolerance Desk H7 g6"
+              imgSrc="/screenshots/v602-tolerance-dualtone.png"
+              imgAlt={locale === "th" ? "CNC Costify AI V6.02 (Industrial Dual-Tone UI) — Tolerance Desk H7/g6" : "CNC Costify AI V6.02 (Industrial Dual-Tone UI) — Tolerance Desk H7/g6"}
               imgSide="left"
               accent="purple"
               badge="TOLERANCE DESK"
@@ -448,8 +448,8 @@ function HomePageContent({ locale }: { locale: string }) {
                 : ["Choose H7 and shaft zones from dropdowns or presets", "See size limits and clearance range immediately", "Search by H7, Ra, thread, bolt, key, or taper"]}
             />
             <SpotlightRow
-              imgSrc="/screenshots/ai-chat.png"
-              imgAlt="CNC Costify AI — AI material consultation chat"
+              imgSrc="/screenshots/v602-ai-chat-dualtone.png"
+              imgAlt={locale === "th" ? "CNC Costify AI V6.02 (Industrial Dual-Tone UI) — AI Material Chat" : "CNC Costify AI V6.02 (Industrial Dual-Tone UI) — AI material consultation chat"}
               imgSide="right"
               accent="emerald"
               badge={tPrev("spot4.badge")}
@@ -459,7 +459,7 @@ function HomePageContent({ locale }: { locale: string }) {
             />
             <SpotlightRow
               imgSrc="/excel-pdf-current-v589.jpg"
-              imgAlt="CNC Costify AI — PDF/JPG Excel export with drawing thumbnails and item prices"
+              imgAlt={locale === "th" ? "ภาพอ้างอิงโครงร่าง Excel จาก V5.89 — PDF/JPG Excel export พร้อมรูปแบบและราคาแต่ละรายการ" : "V5.89 Excel export layout reference — PDF/JPG Excel export with drawing thumbnails and item prices"}
               imgSide="left"
               accent="blue"
               badge={tPrev("spot5.badge")}

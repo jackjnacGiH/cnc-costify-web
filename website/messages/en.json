@@ -93,7 +93,7 @@
   },
   "Preview": {
     "title": "See the actual interface",
-    "subtitle": "V6.02 places newly created Home, PDF/JPG and Multi-Assembly Excel worksheets first and opens the new tab. Existing quote-session appends, Home-sized STEP images, pricing, quantities and Copy remain unchanged.",
+    "subtitle": "V6.02 introduces the Industrial Dual-Tone UI with a live Theme Switcher (Dual-Tone / Light), while keeping newly created Home, PDF/JPG and Multi-Assembly Excel worksheets first and active; existing quote-session appends, Home-sized STEP images, pricing, quantities and Copy remain unchanged.",
     "spot1": {
       "badge": "STEP VOLUME",
       "title": "Auto volume + stock size from STEP files",
@@ -111,10 +111,10 @@
       "b3": "✓ Row selection + one-click confirm/export + Excel audit fields"
     },
     "spot3": {
-      "badge": "FULL CUSTOMIZATION",
-      "title": "Tune pricing, materials, and coatings",
-      "desc": "100+ materials database (editable), CNC formulas per difficulty, and Coating / Surface / Wire Cut / EDM rates dialed to your shop.",
-      "b1": "✓ 4 difficulty multipliers (easy → very hard)",
+      "badge": "DUAL-TONE & SETTINGS",
+      "title": "3-group, 2-zone Settings + live Theme Switcher",
+      "desc": "Redesigned 3-group Sidebar and 2-zone panels with live Dual-Tone / Light switching, 100+ editable materials, CNC formulas, and Coating / Surface / Wire Cut / EDM rates dialed to your shop.",
+      "b1": "✓ 3-group Sidebar + 2-zone Settings with Theme Switcher (Dual-Tone / Light)",
       "b2": "✓ Material DB 100+ — add/edit density and pricing",
       "b3": "✓ Backup / Restore settings between machines"
     },

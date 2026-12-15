@@ -93,7 +93,7 @@
   },
   "Preview": {
     "title": "ดูตัวอย่างหน้าจอจริง",
-    "subtitle": "V6.02 วางชีต Excel ที่สร้างใหม่จากหน้าหลัก PDF/JPG และ Multi-Assembly ไว้ซ้ายสุดและเปิดชีตนั้น โดยคงการบันทึกต่อในรอบงานเดิม รูป STEP ขนาดเท่าหน้าหลัก ราคา จำนวน และ Copy เดิม",
+    "subtitle": "V6.02 มาพร้อมหน้าตา Industrial Dual-Tone UI และปุ่มสลับธีม (Dual-Tone / Light) พร้อมคงการวางชีต Excel ที่สร้างใหม่จากหน้าหลัก PDF/JPG และ Multi-Assembly ไว้ซ้ายสุดและเปิดชีตนั้น โดยคงการบันทึกต่อในรอบงานเดิม รูป STEP ขนาดเท่าหน้าหลัก ราคา จำนวน และ Copy เดิม",
     "spot1": {
       "badge": "STEP VOLUME",
       "title": "คำนวณ Volume + Stock Size อัตโนมัติ",
@@ -111,10 +111,10 @@
       "b3": "✓ เลือกแถว + One-click Confirm/Export + Excel audit fields"
     },
     "spot3": {
-      "badge": "ปรับแต่งทุกอย่าง",
-      "title": "ตั้งค่าราคา / วัสดุ / Coating ได้เอง",
-      "desc": "ฐานข้อมูลวัสดุ 100+ รายการพร้อมแก้ไข, สูตร CNC ตามความยากของงาน, ราคา Coating / Surface / Wire Cut / EDM ปรับให้ตรงโรงงานคุณ",
-      "b1": "✓ Process Pricing 4 ระดับ (ง่าย/ปานกลาง/ค่อนข้างยาก/ยากมาก)",
+      "badge": "DUAL-TONE & SETTINGS",
+      "title": "Settings โฉมใหม่ 3 กลุ่ม 2 โซน + สลับธีมได้ทันที",
+      "desc": "จัดหมวด Sidebar 3 กลุ่ม พร้อมแผงตั้งค่าและตารางสรุปแบบ 2 โซน, ปุ่มสลับธีม Dual-Tone / Light, ฐานข้อมูลวัสดุ 100+ รายการ, สูตร CNC และราคา Coating / Surface / Wire Cut / EDM",
+      "b1": "✓ Sidebar 3 กลุ่ม + แบ่ง 2 โซน พร้อม Theme Switcher (Dual-Tone / Light)",
       "b2": "✓ Material Database 100+ — เพิ่ม/แก้ Density + ราคาเองได้",
       "b3": "✓ Backup / Restore Settings ส่งระหว่างเครื่องได้"
     },

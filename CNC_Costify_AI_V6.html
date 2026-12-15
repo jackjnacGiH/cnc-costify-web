@@ -4,6 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CNC Costify AI V6.02</title>
+    <script>
+        try {
+            const savedUiTheme = localStorage.getItem('cnc_ui_theme');
+            document.documentElement.dataset.uiTheme = (savedUiTheme === 'light' || savedUiTheme === 'dual-tone') ? savedUiTheme : 'dual-tone';
+        } catch (_) {
+            document.documentElement.dataset.uiTheme = 'dual-tone';
+        }
+    </script>
     <script src="/vendor/tailwindcss-browser.js"></script>
     <!-- Note: OpenCASCADE.js will be loaded dynamically when needed -->
     <style>
@@ -395,94 +403,176 @@
             display: grid;
             grid-template-columns: clamp(210px, 20vw, 270px) minmax(0, 1fr);
             align-items: stretch;
-            gap: clamp(0.75rem, 1.8vw, 1.35rem);
+            gap: 0;
             flex: 1;
             width: 100%;
             min-width: 0;
             min-height: 0;
-            padding: 0 clamp(0.75rem, 2vw, 1rem) 0.75rem;
+            padding: 0;
         }
         .settings-section-nav {
             position: sticky;
             top: 0;
-            align-self: start;
+            align-self: stretch;
             width: 100%;
             min-width: 0;
+            height: 100%;
             max-height: 100%;
             overflow-y: auto;
-            padding: 0.75rem;
-            border: 1px solid rgba(99, 102, 241, 0.22);
-            border-radius: 16px;
-            background: linear-gradient(165deg, rgba(238, 242, 255, 0.96), rgba(248, 250, 252, 0.94));
-            box-shadow: 0 10px 26px rgba(30, 64, 175, 0.08);
+            padding: 0.85rem 0.7rem 1rem;
+            border-right: 1px solid var(--ui-sidebar-border);
+            background: var(--ui-bg-sidebar);
             scrollbar-gutter: stable;
         }
-        .settings-nav-heading {
-            margin: 0 0 0.55rem;
-            color: #312e81;
-            font-size: 0.76rem;
-            font-weight: 800;
-            letter-spacing: 0.035em;
+        .settings-nav-heading-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            margin: 0 0 0.6rem;
+            padding: 0 0.45rem 0.5rem;
+            border-bottom: 1px solid var(--ui-sidebar-border);
         }
-        .settings-section-tabs,
-        .settings-nav-bottom {
+        .settings-nav-heading {
+            margin: 0;
+            color: var(--ui-sidebar-heading);
+            font-size: 0.84rem;
+            font-weight: 800;
+            letter-spacing: 0.01em;
+        }
+        .settings-nav-count {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0.1rem 0.48rem;
+            border-radius: 999px;
+            background: var(--ui-sidebar-hover-bg);
+            color: var(--ui-sidebar-text-muted);
+            font-size: 0.66rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+        }
+        .settings-section-tabs {
             display: flex;
             flex-direction: column;
             min-width: 0;
-            gap: 0.28rem;
+            gap: 0.2rem;
         }
         .settings-nav-bottom {
-            margin-top: 0.55rem;
-            padding-top: 0.55rem;
-            border-top: 1px solid rgba(99, 102, 241, 0.18);
+            display: contents;
+        }
+        .settings-nav-group-label {
+            font-size: 0.64rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.045em;
+            color: var(--ui-sidebar-group-text);
+            padding: 0.25rem 0.55rem 0.2rem;
+            user-select: none;
+        }
+        @media (min-width: 769px) {
+            #settingsNavGroupCalc { order: 10; }
+            #settingsNavMachining { order: 11; }
+            #settingsNavProcess { order: 12; }
+            #settingsNavProcesses { order: 13; }
+            #settingsNavStarting { order: 14; }
+            #settingsNavCuttingGroups { order: 15; }
+            #settingsNavGroupDb { order: 20; margin-top: 0.65rem; padding-top: 0.55rem; border-top: 1px solid var(--ui-sidebar-border); }
+            #settingsNavMaterials { order: 21; }
+            #settingsNavCoating { order: 22; }
+            #settingsNavPartLibrary { order: 23; }
+            #settingsNavGroupSys { order: 30; margin-top: 0.65rem; padding-top: 0.55rem; border-top: 1px solid var(--ui-sidebar-border); }
+            #settingsNavExcel { order: 31; }
+            #settingsNavBackup { order: 32; }
+            #settingsNavLicense { order: 33; }
+            #settingsNavApi { order: 34; }
         }
         #settingPage .settings-nav-button {
             width: 100%;
-            min-height: 36px;
-            padding: 0.42rem 0.55rem;
+            min-height: 35px;
+            padding: 0.44rem 0.58rem;
             border: 1px solid transparent;
-            border-radius: 9px;
-            color: #475569;
+            border-radius: 8px;
+            color: var(--ui-sidebar-text);
             background: transparent;
             text-align: left;
-            font-weight: 700;
+            font-size: 0.76rem;
+            font-weight: 600;
             line-height: 1.25;
-            transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            transition: none;
+        }
+        .settings-nav-button:hover {
+            transition: color 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+        }
+        .settings-nav-icon {
+            width: 15px;
+            height: 15px;
+            flex-shrink: 0;
+            opacity: 0.85;
+        }
+        .settings-nav-label {
+            flex: 1;
+            min-width: 0;
         }
         #settingPage .settings-nav-button:hover {
-            color: #3730a3;
-            background: rgba(255, 255, 255, 0.78);
-            border-color: rgba(129, 140, 248, 0.26);
+            color: var(--ui-sidebar-hover-text);
+            background: var(--ui-sidebar-hover-bg);
+            border-color: var(--ui-sidebar-hover-border);
         }
         #settingPage .settings-nav-button.is-active {
-            color: #fff;
-            background: linear-gradient(135deg, #2563eb, #4f46e5 58%, #7c3aed);
-            border-color: transparent;
-            box-shadow: 0 7px 18px rgba(79, 70, 229, 0.2);
+            color: var(--ui-sidebar-active-text);
+            background: var(--ui-sidebar-active-bg);
+            border-color: var(--ui-border-active-nav);
+            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.22);
+            font-weight: 700;
+        }
+        #settingPage .settings-nav-button.is-active .settings-nav-icon {
+            color: var(--ui-sidebar-active-icon);
+            opacity: 1;
         }
         .settings-unsaved-indicator {
-            display: block;
-            margin-top: 0.18rem;
-            color: #b45309;
-            font-size: 0.64rem;
+            display: inline-flex;
+            align-items: center;
+            flex-shrink: 0;
+            padding: 0.1rem 0.38rem;
+            border-radius: 999px;
+            background: rgba(245, 158, 11, 0.2);
+            color: #fbbf24;
+            font-size: 0.6rem;
             font-weight: 800;
             line-height: 1.1;
+            white-space: nowrap;
+        }
+        html[data-ui-theme="light"] .settings-unsaved-indicator {
+            background: #fef3c7;
+            color: #b45309;
+            border: 1px solid #fde68a;
         }
         .settings-unsaved-indicator.hidden {
             display: none;
         }
-        #settingPage .settings-nav-button.is-active .settings-unsaved-indicator {
+        html[data-ui-theme="dual-tone"] #settingPage .settings-nav-button.is-active .settings-unsaved-indicator {
+            background: rgba(254, 243, 199, 0.22);
             color: #fef3c7;
         }
+        html[data-ui-theme="light"] #settingPage .settings-nav-button.is-active .settings-unsaved-indicator {
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #fcd34d;
+        }
         #settingPage .settings-nav-button:focus-visible {
-            outline: 3px solid rgba(99, 102, 241, 0.35);
+            outline: 3px solid rgba(59, 130, 246, 0.45);
             outline-offset: 2px;
         }
         .settings-workspace {
             min-width: 0;
             min-height: 0;
             overflow-y: auto;
-            padding: 2px 4px 1rem;
+            padding: 1rem clamp(0.85rem, 1.8vw, 1.5rem) 1.5rem;
+            background: var(--ui-bg-shell);
             scrollbar-gutter: stable;
         }
         .settings-unsaved-warning {
@@ -493,11 +583,11 @@
             align-items: center;
             justify-content: space-between;
             gap: 0.75rem;
-            width: min(100%, 920px);
-            margin: 0 auto 0.65rem;
-            padding: 0.65rem 0.8rem;
+            width: min(100%, 1200px);
+            margin: 0 auto 0.75rem;
+            padding: 0.65rem 0.9rem;
             border: 1px solid #f59e0b;
-            border-radius: 12px;
+            border-radius: 10px;
             color: #78350f;
             background: #fffbeb;
             box-shadow: 0 8px 20px rgba(146, 64, 14, 0.12);
@@ -513,7 +603,7 @@
             gap: 0.4rem;
         }
         .settings-unsaved-actions button {
-            padding: 0.35rem 0.6rem;
+            padding: 0.35rem 0.65rem;
             border: 1px solid #d97706;
             border-radius: 8px;
             color: #92400e;
@@ -530,45 +620,106 @@
             display: contents;
         }
         #settingPage .settings-panel {
-            width: min(100%, 920px);
+            width: min(100%, 1200px);
             margin: 0 auto;
-            padding: clamp(0.8rem, 1.5vw, 1.15rem);
-            border: 1px solid var(--ai-line);
-            border-radius: 16px;
-            background: var(--ai-panel);
-            box-shadow: 0 10px 28px rgba(30, 64, 175, 0.08);
+            padding: clamp(0.95rem, 1.6vw, 1.35rem);
+            border: 1px solid var(--ui-border-subtle);
+            border-radius: 14px;
+            background: var(--ui-bg-card);
+            box-shadow: var(--ui-shadow-md);
         }
         #settingPage .settings-panel[hidden] {
             display: none !important;
         }
+        .settings-panel-header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            padding-bottom: 0.75rem;
+            margin-bottom: 0.9rem;
+            border-bottom: 1px solid var(--ui-border-subtle);
+        }
+        .settings-panel-header h2 {
+            margin: 0 !important;
+            padding: 0 !important;
+            border: 0 !important;
+            font-size: clamp(1rem, 1.25vw, 1.18rem) !important;
+            font-weight: 800 !important;
+            color: var(--ui-text-primary) !important;
+        }
+        .settings-panel-kicker {
+            font-size: 0.65rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--ui-accent-indigo);
+            margin-bottom: 0.15rem;
+        }
+        .settings-panel-subtitle {
+            margin-top: 0.2rem;
+            font-size: 0.76rem;
+            color: var(--ui-text-secondary);
+            line-height: 1.35;
+        }
+        .settings-two-zone {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 1rem;
+            align-items: start;
+        }
+        @media (min-width: 1024px) {
+            .settings-two-zone {
+                grid-template-columns: minmax(320px, 1.02fr) minmax(350px, 1.18fr);
+                gap: 1.15rem;
+            }
+            .settings-two-zone.is-balanced {
+                grid-template-columns: minmax(340px, 1.12fr) minmax(290px, 0.88fr);
+            }
+        }
+        .settings-zone-left,
+        .settings-zone-right {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 0.85rem;
+        }
+        .settings-card {
+            background: var(--ui-bg-card-subtle);
+            border: 1px solid var(--ui-border-subtle);
+            border-radius: 12px;
+            padding: 0.9rem 1rem;
+            min-width: 0;
+        }
         .settings-summary {
-            margin-top: 0.85rem;
-            border: 1px solid rgba(99, 102, 241, 0.18);
+            margin-top: 0;
+            border: 1px solid var(--ui-border-subtle);
             border-radius: 12px;
             overflow: hidden;
-            background: rgba(255, 255, 255, 0.82);
+            background: var(--ui-bg-card);
         }
         .settings-summary-header {
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 0.75rem;
-            padding: 0.6rem 0.75rem;
-            border-bottom: 1px solid rgba(99, 102, 241, 0.14);
-            background: rgba(238, 242, 255, 0.72);
+            padding: 0.65rem 0.85rem;
+            border-bottom: 1px solid var(--ui-border-subtle);
+            background: var(--ui-bg-table-head);
         }
         .settings-summary-title {
-            color: #312e81;
+            color: var(--ui-text-primary);
             font-size: 0.84rem;
             font-weight: 800;
         }
         .settings-summary-hint {
-            color: #64748b;
+            color: var(--ui-text-muted);
             font-size: 0.7rem;
             white-space: nowrap;
         }
         .settings-summary-scroll {
-            max-height: min(42vh, 360px);
+            max-height: min(48vh, 420px);
             overflow: auto;
         }
         .settings-summary-table {
@@ -648,12 +799,13 @@
             font-style: italic;
         }
         .settings-guide {
-            margin-top: 1rem;
+            margin-top: 0;
             padding: 0.85rem 1rem;
-            border: 1px dashed #cbd5e1;
+            border: 1px solid var(--ui-border-subtle);
+            border-left: 3px solid var(--ui-accent-indigo);
             border-radius: 0.75rem;
-            background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
-            color: #475569;
+            background: var(--ui-bg-guide);
+            color: var(--ui-text-secondary);
         }
         .settings-guide-title {
             display: flex;
@@ -739,18 +891,21 @@
                 display: flex;
                 flex-direction: column;
                 gap: 0.6rem;
-                padding-bottom: 0.75rem;
+                padding: 0.65rem 0.75rem 0.75rem;
             }
             .settings-section-nav {
                 position: static;
                 flex: 0 0 auto;
+                height: auto;
                 max-height: none;
                 overflow: hidden;
                 padding: 0.55rem;
+                border: 1px solid var(--ui-sidebar-border);
                 border-radius: 13px;
             }
-            .settings-nav-heading {
-                margin-bottom: 0.4rem;
+            .settings-nav-heading-row {
+                margin-bottom: 0.45rem;
+                padding-bottom: 0.35rem;
             }
             .settings-section-tabs {
                 flex-direction: row;
@@ -765,10 +920,14 @@
             .settings-nav-bottom {
                 display: contents;
             }
+            .settings-nav-group-label {
+                display: none;
+            }
             #settingPage .settings-nav-button {
+                order: 0;
                 flex: 0 0 auto;
                 width: auto;
-                min-height: 38px;
+                min-height: 36px;
                 white-space: nowrap;
                 text-align: center;
                 scroll-snap-align: start;
@@ -873,114 +1032,326 @@
             }
         }
 
-        /* V5.22 — Modern AI workspace theme. Presentation only: pricing and workflow logic stay unchanged. */
-        :root {
+        /* V6.02 — Dual-Tone & Precision Light Design Token System (Presentation only: pricing & workflow logic stay unchanged). */
+        :root,
+        html[data-ui-theme="dual-tone"] {
             color-scheme: light;
             --ai-ink: #0f172a;
             --ai-muted: #64748b;
-            --ai-line: rgba(148, 163, 184, 0.34);
+            --ai-line: #cbd5e1;
             --ai-blue: #2563eb;
             --ai-indigo: #4f46e5;
             --ai-violet: #7c3aed;
             --ai-cyan: #0891b2;
-            --ai-panel: rgba(255, 255, 255, 0.88);
+            --ai-panel: #ffffff;
+
+            --ui-bg-canvas: #e2e8f0;
+            --ui-bg-shell: #f1f5f9;
+            --ui-bg-header: #0f172a;
+            --ui-bg-sidebar: #0f172a;
+            --ui-bg-card: #ffffff;
+            --ui-bg-card-subtle: #f8fafc;
+            --ui-bg-input: #ffffff;
+            --ui-bg-hover: #f1f5f9;
+            --ui-bg-table-head: #f1f5f9;
+            --ui-bg-guide: #f8fafc;
+            --ui-border-subtle: #cbd5e1;
+            --ui-border-strong: #94a3b8;
+            --ui-border-focus: #2563eb;
+            --ui-border-active-nav: #3b82f6;
+            --ui-text-primary: #0f172a;
+            --ui-text-secondary: #475569;
+            --ui-text-muted: #64748b;
+            --ui-accent-primary: #2563eb;
+            --ui-accent-indigo: #4f46e5;
+            --ui-sidebar-heading: #f8fafc;
+            --ui-sidebar-text: #cbd5e1;
+            --ui-sidebar-text-muted: #94a3b8;
+            --ui-sidebar-group-text: #94a3b8;
+            --ui-sidebar-border: #1e293b;
+            --ui-sidebar-hover-bg: #1e293b;
+            --ui-sidebar-hover-text: #ffffff;
+            --ui-sidebar-hover-border: #334155;
+            --ui-sidebar-active-bg: #2563eb;
+            --ui-sidebar-active-text: #ffffff;
+            --ui-sidebar-active-icon: #ffffff;
+            --ui-header-text: #f8fafc;
+            --ui-header-muted: #94a3b8;
+            --ui-header-tab-text: #cbd5e1;
+            --ui-header-tab-hover: #1e293b;
+            --ui-header-tab-active-bg: #2563eb;
+            --ui-header-tab-active-text: #ffffff;
+            --ui-header-pill-bg: #1e293b;
+            --ui-header-pill-border: #334155;
+            --ui-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+            --ui-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+        }
+        html[data-ui-theme="light"] {
+            --ai-line: #e2e8f0;
+            --ui-bg-canvas: #f1f5f9;
+            --ui-bg-shell: #f8fafc;
+            --ui-bg-header: #ffffff;
+            --ui-bg-sidebar: #f8fafc;
+            --ui-bg-card: #ffffff;
+            --ui-bg-card-subtle: #f8fafc;
+            --ui-bg-input: #ffffff;
+            --ui-bg-hover: #f1f5f9;
+            --ui-bg-table-head: #f8fafc;
+            --ui-bg-guide: #f8fafc;
+            --ui-border-subtle: #e2e8f0;
+            --ui-border-strong: #cbd5e1;
+            --ui-border-active-nav: #bfdbfe;
+            --ui-sidebar-heading: #0f172a;
+            --ui-sidebar-text: #334155;
+            --ui-sidebar-text-muted: #64748b;
+            --ui-sidebar-group-text: #64748b;
+            --ui-sidebar-border: #e2e8f0;
+            --ui-sidebar-hover-bg: #eef2f6;
+            --ui-sidebar-hover-text: #1e293b;
+            --ui-sidebar-hover-border: #cbd5e1;
+            --ui-sidebar-active-bg: #eff6ff;
+            --ui-sidebar-active-text: #1d4ed8;
+            --ui-sidebar-active-icon: #2563eb;
+            --ui-header-text: #0f172a;
+            --ui-header-muted: #64748b;
+            --ui-header-tab-text: #475569;
+            --ui-header-tab-hover: #f1f5f9;
+            --ui-header-tab-active-bg: #2563eb;
+            --ui-header-tab-active-text: #ffffff;
+            --ui-header-pill-bg: #f8fafc;
+            --ui-header-pill-border: #e2e8f0;
         }
         body {
-            color: var(--ai-ink);
-            background:
-                radial-gradient(circle at 8% 0%, rgba(59,130,246,.18), transparent 30rem),
-                radial-gradient(circle at 92% 6%, rgba(124,58,237,.14), transparent 34rem),
-                linear-gradient(145deg, #eaf2ff 0%, #f3f1ff 48%, #e8f7fb 100%);
+            color: var(--ui-text-primary);
+            background: var(--ui-bg-canvas);
         }
         #appContainer.app-fullscreen {
             padding: 0;
-            background: rgba(245, 248, 255, .78) !important;
+            background: var(--ui-bg-shell) !important;
             border: 0 !important;
             box-shadow: none !important;
         }
         .app-header {
             flex: 0 0 auto;
-            min-height: 72px;
+            min-height: 58px;
             margin: 0 !important;
-            padding: 10px 18px !important;
-            gap: 14px;
-            background: rgba(255,255,255,.86);
-            border-color: var(--ai-line) !important;
-            box-shadow: 0 8px 28px rgba(30,64,175,.08);
-            backdrop-filter: blur(18px) saturate(145%);
+            padding: 7px 12px !important;
+            gap: 8px;
+            background: var(--ui-bg-header);
+            border-bottom: 1px solid var(--ui-sidebar-border) !important;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
         }
-        .app-tabs { gap: 7px; min-width: 0; }
+        .app-tabs { gap: 3px; min-width: 0; }
         .app-tabs button {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
             border: 1px solid transparent;
-            border-radius: 10px;
-            transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
+            border-radius: 8px;
+            padding: 5px 8px !important;
+            font-size: 0.71rem !important;
+            font-weight: 600 !important;
+            transition: none;
             white-space: nowrap;
         }
-        .app-tabs button:hover { transform: translateY(-1px); }
+        .app-tabs button.hidden {
+            display: none !important;
+        }
+        .app-tab-icon {
+            width: 15px;
+            height: 15px;
+            flex-shrink: 0;
+            opacity: 0.88;
+        }
         .tab-active {
-            color: #fff;
-            background: linear-gradient(135deg, var(--ai-blue), var(--ai-indigo) 58%, var(--ai-violet));
-            box-shadow: 0 7px 18px rgba(79,70,229,.25);
+            color: var(--ui-header-tab-active-text);
+            background: var(--ui-header-tab-active-bg);
+            box-shadow: 0 1px 4px rgba(37, 99, 235, 0.35);
         }
         .tab-inactive {
-            color: #475569;
-            background: rgba(241,245,249,.9);
-            border-color: rgba(203,213,225,.7) !important;
+            color: var(--ui-header-tab-text);
+            background: transparent;
+            border-color: transparent !important;
         }
-        .tab-inactive:hover { color: #1d4ed8; background: #eef2ff; }
-        .app-brand-actions { min-width: max-content; gap: 12px !important; }
-        .app-brand-actions h1 { letter-spacing: -.04em; }
-        .app-brand-actions > div:not(#backendStatus) {
-            background: rgba(255,255,255,.82);
-            border-color: var(--ai-line) !important;
-            box-shadow: 0 3px 10px rgba(15,23,42,.05);
+        .tab-inactive:hover {
+            color: var(--ui-header-text);
+            background: var(--ui-header-tab-hover);
+        }
+        .app-brand-actions {
+            min-width: max-content;
+            gap: 6px !important;
+            flex-wrap: wrap;
+        }
+        .app-brand-lockup {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding-right: 2px;
+        }
+        .app-brand-lockup h1 {
+            letter-spacing: -0.02em;
+            font-size: 0.85rem !important;
+            color: var(--ui-header-text);
+            line-height: 1.2;
+        }
+        .app-brand-primary { color: var(--ui-header-text); }
+        .app-brand-accent { color: #38bdf8; }
+        .app-brand-sub { color: var(--ui-header-muted); }
+        .app-version-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: var(--ui-header-pill-bg);
+            border: 1px solid var(--ui-header-pill-border);
+            color: var(--ui-header-muted);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.65rem;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+        }
+        .ui-theme-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 9px;
+            border-radius: 8px;
+            background: var(--ui-header-pill-bg);
+            border: 1px solid var(--ui-header-pill-border);
+            color: var(--ui-header-text);
+            font-size: 0.7rem;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .ui-theme-toggle:hover {
+            background: var(--ui-header-tab-hover);
+            border-color: var(--ui-border-strong);
+        }
+        .ui-theme-swatch {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            display: inline-block;
+            border: 1px solid rgba(148, 163, 184, 0.65);
+            background: linear-gradient(135deg, #0f172a 50%, #f8fafc 50%);
+            flex-shrink: 0;
+        }
+        html[data-ui-theme="light"] .ui-theme-swatch {
+            background: #f8fafc;
+            border-color: #64748b;
+        }
+        .app-lang-switch,
+        .app-zoom-control {
+            background: var(--ui-header-pill-bg) !important;
+            border: 1px solid var(--ui-header-pill-border) !important;
+            border-radius: 8px !important;
+            padding: 2px !important;
+            color: var(--ui-header-text);
+        }
+        .app-lang-switch button {
+            padding: 3px 8px !important;
+            border-radius: 6px !important;
+            font-size: 0.68rem !important;
+            font-weight: 700 !important;
+            color: var(--ui-header-muted);
+            background: transparent !important;
+        }
+        .app-lang-switch button.lang-btn-active {
+            background: var(--ui-accent-primary) !important;
+            color: #ffffff !important;
+        }
+        .app-zoom-control {
+            padding: 2px 7px !important;
+        }
+        .app-zoom-control button,
+        .app-zoom-control span {
+            color: var(--ui-header-muted) !important;
+        }
+        .app-zoom-control button:hover {
+            color: var(--ui-header-text) !important;
+        }
+        .app-zoom-control #uiZoomInput {
+            color: var(--ui-header-text) !important;
+            font-variant-numeric: tabular-nums;
+            font-weight: 700;
+        }
+        #backendStatus {
+            margin-left: 2px !important;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: var(--ui-header-pill-bg);
+            border: 1px solid var(--ui-header-pill-border);
+        }
+        #backendStatusDot {
+            width: 9px !important;
+            height: 9px !important;
+        }
+        #backendStatusText {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: var(--ui-header-text);
         }
         #backendOfflineBanner { margin: 10px 18px 0 !important; }
-        #mainPage, #settingPage, #licensePage, #chatPage { padding-top: 14px; }
+        #mainPage, #licensePage, #chatPage { padding-top: 14px; }
+        #settingPage { padding-top: 0; }
         #mainPage > .grid > div:first-child {
             padding: 18px;
-            border: 1px solid var(--ai-line);
-            border-radius: 18px;
-            background: var(--ai-panel);
-            box-shadow: 0 12px 30px rgba(30,64,175,.08);
+            border: 1px solid var(--ui-border-subtle);
+            border-radius: 14px;
+            background: var(--ui-bg-card);
+            box-shadow: var(--ui-shadow-md);
             overflow-y: auto;
             scrollbar-gutter: stable;
         }
         #mainPage input:not([type="radio"]):not([type="checkbox"]),
-        #mainPage select, #settingPage input:not([type="radio"]), #settingPage select,
-        #chatPage input, #chatPage textarea {
-            border-color: #cbd5e1 !important;
-            background: rgba(255,255,255,.96) !important;
-            border-radius: 9px !important;
+        #mainPage select, #settingPage input:not([type="radio"]):not([type="checkbox"]), #settingPage select,
+        #chatPage input, #chatPage textarea,
+        #apiConfigModal input:not([type="radio"]):not([type="checkbox"]), #apiConfigModal select, #apiConfigModal textarea,
+        #licensePage input:not([type="radio"]):not([type="checkbox"]), #licensePage select {
+            border-color: var(--ui-border-strong) !important;
+            background: var(--ui-bg-input) !important;
+            color: var(--ui-text-primary);
+            border-radius: 8px !important;
             transition: border-color .16s ease, box-shadow .16s ease;
         }
+        #mainPage input[type="number"],
+        #settingPage input[type="number"],
+        #licensePage #licenseDaysLeft,
+        #licensePage #webAccountUsed,
+        #licensePage #webAccountLimit,
+        #results span[id^="display"],
+        #results strong[id^="cnc"],
+        #workpiecePriceResult,
+        #totalPriceResult {
+            font-variant-numeric: tabular-nums;
+        }
         input:focus, textarea:focus, select:focus {
-            border-color: #6366f1 !important;
-            box-shadow: 0 0 0 3px rgba(99,102,241,.16) !important;
+            border-color: var(--ui-border-focus) !important;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16) !important;
         }
         #calculateBtn {
-            background: linear-gradient(135deg, var(--ai-blue), var(--ai-indigo) 55%, var(--ai-violet));
-            border-radius: 11px;
-            box-shadow: 0 10px 24px rgba(79,70,229,.24);
+            background: linear-gradient(135deg, var(--ai-blue), var(--ai-indigo));
+            border-radius: 10px;
+            box-shadow: 0 6px 18px rgba(37, 99, 235, 0.24);
             flex: 0 0 auto;
         }
         #calculateBtn:hover { transform: translateY(-1px) !important; }
-        .main-quick-guide { flex-shrink:0; margin-top:12px; padding:12px; border:1px solid #dbeafe; border-radius:12px; background:#f8faff; color:#334155; }
-        .main-quick-guide h3 { margin:0 0 10px; font-size:13px; font-weight:800; color:#312e81; }
+        .main-quick-guide { flex-shrink:0; margin-top:12px; padding:12px; border:1px solid var(--ui-border-subtle); border-left:3px solid var(--ui-accent-indigo); border-radius:10px; background:var(--ui-bg-guide); color:var(--ui-text-secondary); }
+        .main-quick-guide h3 { margin:0 0 10px; font-size:13px; font-weight:800; color:var(--ui-text-primary); }
         .main-quick-guide ol { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:0; margin:0; list-style:none; }
         .main-quick-guide li { display:flex; gap:8px; align-items:flex-start; min-width:0; }
         .main-quick-guide .step-number { flex:0 0 23px; width:23px; height:23px; display:grid; place-items:center; border-radius:50%; background:#e0e7ff; color:#4338ca; font-size:12px; font-weight:900; }
-        .main-quick-guide strong { display:block; font-size:12px; line-height:1.5; }
-        .main-quick-guide p { margin:3px 0 0; font-size:11px; line-height:1.6; color:#64748b; }
+        .main-quick-guide strong { display:block; font-size:12px; line-height:1.5; color:var(--ui-text-primary); }
+        .main-quick-guide p { margin:3px 0 0; font-size:11px; line-height:1.6; color:var(--ui-text-muted); }
         @media(max-width:600px) { .main-quick-guide ol { grid-template-columns:1fr; } }
         #mainPage .bg-blue-50 {
-            background:
-                linear-gradient(160deg, rgba(239,246,255,.96), rgba(245,243,255,.94)) !important;
-            border-color: rgba(99,102,241,.3) !important;
-            border-radius: 18px !important;
-            box-shadow: 0 12px 30px rgba(30,64,175,.09) !important;
+            background: var(--ui-bg-card) !important;
+            border-color: var(--ui-border-subtle) !important;
+            border-radius: 14px !important;
+            box-shadow: var(--ui-shadow-md) !important;
         }
-        #stockResult { padding: 9px 11px; border-radius: 10px; background: #eff6ff; border: 1px solid #dbeafe; }
+        #stockResult { padding: 9px 11px; border-radius: 10px; background: #eff6ff; border: 1px solid #bfdbfe; font-variant-numeric: tabular-nums; }
         .stock-dimension-button {
             min-width: 46px;
             padding: 1px 5px;
@@ -1017,31 +1388,37 @@
             height: 15px;
             flex: 0 0 auto;
             margin-right: 7px;
-            accent-color: #4f46e5;
+            accent-color: #2563eb;
             cursor: pointer;
         }
         .result-selectable-row { min-height: 25px; }
         .result-selectable-row:has(.result-field-checkbox:not(:checked)) {
             opacity: .48;
         }
-        #settingPage > .grid > div > .bg-gray-50,
-        #settingPage > .grid > div > .bg-purple-50,
-        #settingPage .space-y-3.bg-gray-50,
-        #settingPage .space-y-3.bg-purple-50 {
-            background: var(--ai-panel) !important;
-            border-color: var(--ai-line) !important;
-            border-radius: 14px !important;
-            box-shadow: 0 8px 22px rgba(30,64,175,.07);
-        }
-        #settingPage h1, #licensePage h1 { color: #172554 !important; }
-        #settingPage h2 { color: #334155 !important; border-color: #dbeafe !important; }
+        #settingPage h1, #licensePage h1 { color: var(--ui-text-primary) !important; }
+        #settingPage h2 { color: var(--ui-text-primary) !important; border-color: var(--ui-border-subtle) !important; }
         #licensePage .license-card, #chatPage .chat-card {
-            border-color: rgba(99,102,241,.24) !important;
-            box-shadow: 0 12px 32px rgba(30,64,175,.09) !important;
+            border-color: var(--ui-border-subtle) !important;
+            border-radius: 14px !important;
+            box-shadow: var(--ui-shadow-sm) !important;
         }
-        #chatPage .chat-card { background: rgba(255,255,255,.9) !important; border-radius: 18px !important; }
-        #appContainer.app-fullscreen .chat-controls { background: rgba(255,255,255,.9); backdrop-filter: blur(12px); }
-        button { transition: filter .16s ease, transform .16s ease, box-shadow .16s ease; }
+        #licensePage #webAccountCard {
+            background: linear-gradient(135deg, #eff6ff 0%, #f5f3ff 100%);
+            border: 1px solid #bfdbfe !important;
+        }
+        #chatPage .chat-card { background: var(--ui-bg-card) !important; }
+        #appContainer.app-fullscreen .chat-controls { background: rgba(255,255,255,.94); backdrop-filter: blur(12px); }
+        .modal-overlay {
+            background: rgba(15, 23, 42, 0.56) !important;
+            backdrop-filter: blur(2px);
+            z-index: 60;
+        }
+        .modal-container {
+            border: 1px solid var(--ui-border-subtle) !important;
+            border-radius: 14px !important;
+            box-shadow: 0 20px 45px rgba(15, 23, 42, 0.22) !important;
+        }
+        button { transition: filter .15s ease, transform .15s ease, box-shadow .15s ease, background-color .15s ease; }
         button:active { transform: translateY(1px); }
         @media (max-width: 1180px) {
             .app-header { align-items: flex-start !important; flex-direction: column; }
@@ -1213,27 +1590,53 @@
     <div id="appContainer" class="bg-white p-8 rounded-lg shadow-xl w-full max-w-7xl border border-gray-200 app-fullscreen">
         
         <div class="app-header flex justify-between items-center mb-4 border-b border-gray-200 pb-3">
-            <nav class="app-tabs flex space-x-2" aria-label="Tabs">
-                <button id="mainTab" class="tab-active px-4 py-2 text-sm font-medium rounded-md" data-lang-key="mainTab">หน้าหลัก</button>
-                <button id="aeyTab" class="tab-inactive px-4 py-2 text-sm font-medium rounded-md">PDF/JPG </button>
-                <button id="assemblyFileTab" class="tab-inactive px-4 py-2 text-sm font-medium rounded-md">Multi-Assembly</button>
+            <nav class="app-tabs flex" aria-label="Tabs">
+                <button id="mainTab" class="tab-active px-4 py-2 text-sm font-medium rounded-md">
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+                    <span data-lang-key="mainTab">หน้าหลัก</span>
+                </button>
+                <button id="aeyTab" class="tab-inactive px-4 py-2 text-sm font-medium rounded-md">
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    <span>PDF/JPG </span>
+                </button>
+                <button id="assemblyFileTab" class="tab-inactive px-4 py-2 text-sm font-medium rounded-md">
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                    <span>Multi-Assembly</span>
+                </button>
                 <button id="partLibraryTab" class="hidden tab-inactive px-4 py-2 text-sm font-medium rounded-md" data-lang-key="partLibraryTab" aria-hidden="true" tabindex="-1">คลังราคา Part</button>
             
-                <button id="settingTab" class="tab-inactive px-4 py-2 text-sm font-medium rounded-md" data-lang-key="settingTab">ตั้งค่า</button>
+                <button id="settingTab" class="tab-inactive px-4 py-2 text-sm font-medium rounded-md">
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    <span data-lang-key="settingTab">ตั้งค่า</span>
+                </button>
                 <button id="licenseTab" class="hidden tab-inactive px-4 py-2 text-sm font-medium rounded-md" data-lang-key="licenseTab" aria-hidden="true" tabindex="-1">สิทธิ์การใช้งาน</button>
-                <button id="toleranceTab" class="tab-inactive px-4 py-2 text-sm font-medium rounded-md" data-lang-key="toleranceTab">Tolerance</button>
-                <button id="chatTab" class="tab-inactive px-4 py-2 text-sm font-medium rounded-md" data-lang-key="chatTab">แชท AI</button>
+                <button id="toleranceTab" class="tab-inactive px-4 py-2 text-sm font-medium rounded-md">
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 6H3M21 18H3M7 6v4M12 6v6M17 6v4"/></svg>
+                    <span data-lang-key="toleranceTab">Tolerance</span>
+                </button>
+                <button id="chatTab" class="tab-inactive px-4 py-2 text-sm font-medium rounded-md">
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                    <span data-lang-key="chatTab">แชท AI</span>
+                </button>
                 </nav>
             <div class="app-brand-actions flex items-center space-x-4">
-                <h1 class="text-2xl font-extrabold text-right">
-                    <span class="text-black">CNC</span>&nbsp;<span class="text-sky-500">Costify</span>&nbsp;<span class="text-gray-500">AI</span>
-                </h1>
-                <div class="flex border border-gray-300 rounded-md">
+                <div class="app-brand-lockup">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2.2" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5" stroke="#38BDF8"/><path d="M2 12l10 5 10-5" stroke="#4F46E5"/></svg>
+                    <h1 class="font-extrabold text-right">
+                        <span class="app-brand-primary">CNC</span>&nbsp;<span class="app-brand-accent">Costify</span>&nbsp;<span class="app-brand-sub">AI</span>
+                    </h1>
+                    <span id="appVersionBadge" class="app-version-badge">V6.02</span>
+                </div>
+                <button id="uiThemeToggle" type="button" class="ui-theme-toggle" aria-pressed="true" title="ธีมปัจจุบัน: Industrial Dual-Tone (คลิกเพื่อสลับเป็น Modern Precision Light)">
+                    <span class="ui-theme-swatch" aria-hidden="true"></span>
+                    <span id="uiThemeToggleText" data-lang-key="uiThemeDualToneLabel">Dual-Tone</span>
+                </button>
+                <div class="app-lang-switch flex border border-gray-300 rounded-md">
                     <button id="lang-th" class="lang-btn-active px-3 py-1 text-sm font-medium rounded-l-md">TH</button>
                     <button id="lang-en" class="px-3 py-1 text-sm font-medium rounded-r-md">EN</button>
                 </div>
-                <div class="flex items-center gap-1 border border-gray-300 rounded-md px-2 py-0.5" title="ปรับขนาดการแสดงผลทั้งหน้าจอ (UI Zoom) — พิมพ์ค่าเองได้ 50-200%">
-                    <span class="text-xs text-gray-600">🔍</span>
+                <div class="app-zoom-control flex items-center gap-1 border border-gray-300 rounded-md px-2 py-0.5" title="ปรับขนาดการแสดงผลทั้งหน้าจอ (UI Zoom) — พิมพ์ค่าเองได้ 50-200%">
+                    <span class="text-xs text-gray-600" aria-hidden="true">🔍</span>
                     <button id="uiZoomDown" type="button" class="text-gray-500 hover:text-blue-600 font-bold text-sm leading-none px-1" title="ลดขนาด (Ctrl+-)">−</button>
                     <input id="uiZoomInput" type="number" min="50" max="200" step="1" value="100" class="text-xs bg-transparent outline-none font-medium text-gray-700 text-center" style="width: 3rem;">
                     <span class="text-xs text-gray-500">%</span>
@@ -1242,7 +1645,7 @@
                 </div>
                 <div id="backendStatus" class="flex items-center gap-2 ml-2">
                     <span id="backendStatusDot" class="inline-block w-4 h-4 md:w-5 md:h-5 rounded-full bg-gray-400 shadow-sm transition-all duration-300"></span>
-                    <span class="text-sm md:text-base font-medium text-gray-700 whitespace-nowrap">
+                    <span class="text-sm md:text-base font-medium whitespace-nowrap">
                         <span id="backendStatusText"></span>
                     </span>
                 </div>
@@ -1650,57 +2053,75 @@
         </div>
 
         <div id="settingPage" class="hidden">
-            <h1 class="text-3xl font-extrabold text-gray-800 mb-6">
-                        <span class="text-blue-600" data-lang-key="settingsPageTitlePrefix"></span> <span data-lang-key="settingsPageTitle">ตั้งค่า</span>
+            <h1 class="sr-only">
+                <span data-lang-key="settingsPageTitlePrefix"></span> <span data-lang-key="settingsPageTitle">ตั้งค่า</span>
             </h1>
             <div class="settings-workspace-layout">
                 <nav id="settingsSectionNav" class="settings-section-nav" aria-label="หมวดการตั้งค่า" data-lang-key-aria-label="settingsNavigationAriaLabel">
-                    <p class="settings-nav-heading" data-lang-key="settingsNavigationTitle">หมวดการตั้งค่า</p>
+                    <div class="settings-nav-heading-row">
+                        <p class="settings-nav-heading" data-lang-key="settingsNavigationTitle">หมวดการตั้งค่า</p>
+                        <span class="settings-nav-count">12</span>
+                    </div>
                     <div id="settingsSectionTabs" class="settings-section-tabs" role="tablist">
+                        <div id="settingsNavGroupCalc" class="settings-nav-group-label" aria-hidden="true" data-lang-key="settingsNavGroupCalc">การคำนวณ CNC &amp; ราคาหลัก</div>
+                        <div id="settingsNavGroupDb" class="settings-nav-group-label" aria-hidden="true" data-lang-key="settingsNavGroupDb">ฐานข้อมูลวัสดุ &amp; ราคา</div>
+                        <div id="settingsNavGroupSys" class="settings-nav-group-label" aria-hidden="true" data-lang-key="settingsNavGroupSys">ระบบ &amp; การเชื่อมต่อ</div>
                         <button id="settingsNavProcess" type="button" role="tab" aria-selected="false" aria-controls="settingsPanelProcess" tabindex="-1" class="settings-nav-button" data-settings-section="process">
-                            <span data-lang-key="processPricingTitle">Process Pricing</span>
+                            <svg class="settings-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+                            <span class="settings-nav-label" data-lang-key="processPricingTitle">Process Pricing</span>
                             <span class="settings-unsaved-indicator hidden" data-settings-unsaved-indicator data-lang-key="settingsUnsavedShort">ยังไม่ได้บันทึก</span>
                         </button>
                         <button id="settingsNavMaterials" type="button" role="tab" aria-selected="false" aria-controls="settingsPanelMaterials" tabindex="-1" class="settings-nav-button" data-settings-section="materials">
-                            <span data-lang-key="manageMaterialTitle">จัดการข้อมูลและราคาวัสดุ</span>
+                            <svg class="settings-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+                            <span class="settings-nav-label" data-lang-key="manageMaterialTitle">จัดการข้อมูลและราคาวัสดุ</span>
                             <span class="settings-unsaved-indicator hidden" data-settings-unsaved-indicator data-lang-key="settingsUnsavedShort">ยังไม่ได้บันทึก</span>
                         </button>
                         <button id="settingsNavPartLibrary" type="button" role="tab" aria-selected="false" aria-controls="partLibraryPage" tabindex="-1" class="settings-nav-button" data-settings-section="part-library">
-                            <span data-lang-key="partLibraryTab">คลังราคา Part</span>
+                            <svg class="settings-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                            <span class="settings-nav-label" data-lang-key="partLibraryTab">คลังราคา Part</span>
                         </button>
                         <button id="settingsNavCoating" type="button" role="tab" aria-selected="false" aria-controls="settingsPanelCoating" tabindex="-1" class="settings-nav-button" data-settings-section="coating">
-                            <span data-lang-key="setCoatingPriceTitle">ตั้งราคา Coating</span>
+                            <svg class="settings-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+                            <span class="settings-nav-label" data-lang-key="setCoatingPriceTitle">ตั้งราคา Coating</span>
                             <span class="settings-unsaved-indicator hidden" data-settings-unsaved-indicator data-lang-key="settingsUnsavedShort">ยังไม่ได้บันทึก</span>
                         </button>
                         <button id="settingsNavProcesses" type="button" role="tab" aria-selected="false" aria-controls="settingsPanelProcesses" tabindex="-1" class="settings-nav-button" data-settings-section="processes">
-                            <span data-lang-key="setProcessPriceTitle">ตั้งราคากระบวนการ</span>
+                            <svg class="settings-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                            <span class="settings-nav-label" data-lang-key="setProcessPriceTitle">ตั้งราคากระบวนการ</span>
                             <span class="settings-unsaved-indicator hidden" data-settings-unsaved-indicator data-lang-key="settingsUnsavedShort">ยังไม่ได้บันทึก</span>
                         </button>
                         <button id="settingsNavMachining" type="button" role="tab" aria-selected="true" aria-controls="settingsPanelMachining" tabindex="0" class="settings-nav-button is-active" data-settings-section="machining">
-                            <span data-lang-key="machiningSettingsTitle">ตั้งค่าวิธีคำนวณ CNC</span>
+                            <svg class="settings-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+                            <span class="settings-nav-label" data-lang-key="machiningSettingsTitle">ตั้งค่าวิธีคำนวณ CNC</span>
                             <span class="settings-unsaved-indicator hidden" data-settings-unsaved-indicator data-lang-key="settingsUnsavedShort">ยังไม่ได้บันทึก</span>
                         </button>
                         <button id="settingsNavStarting" type="button" role="tab" aria-selected="false" aria-controls="settingsPanelStarting" tabindex="-1" class="settings-nav-button" data-settings-section="starting">
-                            <span data-lang-key="setStartPriceTitle">ตั้งราคาเริ่มต้น</span>
+                            <svg class="settings-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                            <span class="settings-nav-label" data-lang-key="setStartPriceTitle">ตั้งราคาเริ่มต้น</span>
                             <span class="settings-unsaved-indicator hidden" data-settings-unsaved-indicator data-lang-key="settingsUnsavedShort">ยังไม่ได้บันทึก</span>
                         </button>
                         <button id="settingsNavExcel" type="button" role="tab" aria-selected="false" aria-controls="settingsPanelExcel" tabindex="-1" class="settings-nav-button" data-settings-section="excel">
-                            <span data-lang-key="exportSettingsTitle">ตั้งค่าไฟล์บันทึก Excel</span>
+                            <svg class="settings-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13l3 4M11 13l-3 4M14 13h2M14 17h2"/></svg>
+                            <span class="settings-nav-label" data-lang-key="exportSettingsTitle">ตั้งค่าไฟล์บันทึก Excel</span>
                             <span class="settings-unsaved-indicator hidden" data-settings-unsaved-indicator data-lang-key="settingsUnsavedShort">ยังไม่ได้บันทึก</span>
                         </button>
                         <button id="settingsNavCuttingGroups" type="button" role="tab" aria-selected="false" aria-controls="settingsPanelCuttingGroups" tabindex="-1" class="settings-nav-button" data-settings-section="cutting-groups">
-                            <span data-lang-key="manageCuttingGroupsTitle">Manage Cutting Groups</span>
+                            <svg class="settings-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+                            <span class="settings-nav-label" data-lang-key="manageCuttingGroupsTitle">Manage Cutting Groups</span>
                             <span class="settings-unsaved-indicator hidden" data-settings-unsaved-indicator data-lang-key="settingsUnsavedShort">ยังไม่ได้บันทึก</span>
                         </button>
                         <div class="settings-nav-bottom" role="presentation">
                             <button id="settingsNavBackup" type="button" role="tab" aria-selected="false" aria-controls="settingsPanelBackup" tabindex="-1" class="settings-nav-button" data-settings-section="backup">
-                                <span data-lang-key="backupRestoreTitle">สำรอง / กู้คืนข้อมูล</span>
+                                <svg class="settings-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                <span class="settings-nav-label" data-lang-key="backupRestoreTitle">สำรอง / กู้คืนข้อมูล</span>
                             </button>
                             <button id="settingsNavLicense" type="button" role="tab" aria-selected="false" aria-controls="licensePage" tabindex="-1" class="settings-nav-button" data-settings-section="license">
-                                <span data-lang-key="licenseMgmtTitle">การจัดการสิทธิ์ใช้งาน</span>
+                                <svg class="settings-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                                <span class="settings-nav-label" data-lang-key="licenseMgmtTitle">การจัดการสิทธิ์ใช้งาน</span>
                             </button>
                             <button id="settingsNavApi" type="button" role="tab" aria-selected="false" aria-controls="settingsPanelApi" tabindex="-1" class="settings-nav-button" data-settings-section="api">
-                                <span data-lang-key="apiSettingsTitle">🔌 ตั้งค่า API</span>
+                                <svg class="settings-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+                                <span class="settings-nav-label" data-lang-key="apiSettingsTitle">🔌 ตั้งค่า API</span>
                             </button>
                         </div>
                     </div>
@@ -1717,303 +2138,386 @@
                 <!-- Column 1: Process Pricing -->
                 <div class="settings-panel-stack">
                     <section id="settingsPanelProcess" class="settings-panel space-y-3" role="tabpanel" aria-labelledby="settingsNavProcess" data-settings-panel="process" data-settings-track-dirty="true" hidden>
-                    <h2 class="text-lg font-semibold text-gray-700 border-b pb-2" data-lang-key="processPricingTitle">Process Pricing</h2>
-                    <div>
-                        <label for="settingEasy" class="block text-sm font-medium text-gray-700">✅ <span data-lang-key="easyCut">กัดง่าย</span></label>
-                        <input type="number" id="settingEasy" min="0.01" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                    </div>
-                    <div>
-                        <label for="settingMedium" class="block text-sm font-medium text-gray-700">☑️ <span data-lang-key="mediumCut">ปานกลาง</span></label>
-                        <input type="number" id="settingMedium" min="0.01" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                    </div>
-                    <div>
-                        <label for="settingHard" class="block text-sm font-medium text-gray-700">⚠️ <span data-lang-key="hardCut">ค่อนข้างยาก</span></label>
-                        <input type="number" id="settingHard" min="0.01" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                    </div>
-                    <div>
-                        <label for="settingVeryHard" class="block text-sm font-medium text-gray-700">❗ <span data-lang-key="veryHardCut">กัดยาก</span></label>
-                        <input type="number" id="settingVeryHard" min="0.01" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                    </div>
-                    <div>
-                        <label for="settingExtremelyHard" class="block text-sm font-medium text-gray-700">🔴 <span data-lang-key="extremelyHardCut">กัดยากมาก</span></label>
-                        <input type="number" id="settingExtremelyHard" min="0.01" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                    </div>
-                    <button id="saveSettingsBtn" class="w-full mt-2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-3 text-sm rounded-md shadow-lg" data-lang-key="saveMultiplierBtn" data-settings-save data-settings-message-box="settingMessageBox">
-                        บันทึกค่าตัวคูณ
-                    </button>
-                    <div id="settingMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
-                    <div class="settings-summary is-process-summary">
-                        <div class="settings-summary-header">
-                            <h3 class="settings-summary-title" data-lang-key="savedProcessPricingTitle">กลุ่มการกัดและวัสดุที่กำหนดไว้</h3>
-                            <span class="settings-summary-hint" data-lang-key="settingsSummaryClickHint">เลือกแถวเพื่อแก้ไข</span>
-                        </div>
-                        <div class="settings-summary-scroll">
-                            <table class="settings-summary-table is-process">
-                                <caption class="sr-only" data-lang-key="savedProcessPricingTitle">กลุ่มการกัดและวัสดุที่กำหนดไว้</caption>
-                                <thead>
-                                    <tr>
-                                        <th scope="col" data-lang-key="summaryGroupColumn">กลุ่มการกัด</th>
-                                        <th scope="col" class="is-number" data-lang-key="summaryMultiplierColumn">ตัวคูณ</th>
-                                        <th scope="col" data-lang-key="summaryMaterialsInGroupColumn">วัสดุในกลุ่ม</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="processPricingSummaryBody"></tbody>
-                            </table>
+                    <div class="settings-panel-header">
+                        <div>
+                            <div class="settings-panel-kicker" data-lang-key="settingsNavGroupCalc">การคำนวณ CNC &amp; ราคาหลัก</div>
+                            <h2 class="text-lg font-semibold text-gray-700" data-lang-key="processPricingTitle">Process Pricing</h2>
+                            <p class="settings-panel-subtitle" data-lang-key="settingsProcessSubtitle">กำหนดตัวคูณความยากในการกัด 5 ระดับ และตรวจสอบวัสดุที่ผูกกับแต่ละกลุ่ม</p>
                         </div>
                     </div>
-                    <aside class="settings-guide" data-settings-guide="process">
-                        <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
-                        <ol class="settings-guide-list">
-                            <li data-lang-key="settingsGuideProcessStep1">กำหนดตัวคูณแต่ละกลุ่มจากความยากในการกัดจริงของโรงงาน</li>
-                            <li data-lang-key="settingsGuideProcessStep2">ค่ายิ่งสูง โหมดปริมาณตัดออกจะให้ราคาสูงขึ้น และโหมดชั่วโมงจะประเมินความเร็วกัดช้าลง</li>
-                            <li data-lang-key="settingsGuideProcessStep3">ตรวจวัสดุในตาราง แล้วกดบันทึกค่าตัวคูณ</li>
-                        </ol>
-                    </aside>
+                    <div class="settings-two-zone">
+                        <div class="settings-zone-left">
+                            <div class="settings-card space-y-2.5">
+                                <div>
+                                    <label for="settingEasy" class="block text-sm font-medium text-gray-700">✅ <span data-lang-key="easyCut">กัดง่าย</span></label>
+                                    <input type="number" id="settingEasy" min="0.01" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                </div>
+                                <div>
+                                    <label for="settingMedium" class="block text-sm font-medium text-gray-700">☑️ <span data-lang-key="mediumCut">ปานกลาง</span></label>
+                                    <input type="number" id="settingMedium" min="0.01" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                </div>
+                                <div>
+                                    <label for="settingHard" class="block text-sm font-medium text-gray-700">⚠️ <span data-lang-key="hardCut">ค่อนข้างยาก</span></label>
+                                    <input type="number" id="settingHard" min="0.01" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                </div>
+                                <div>
+                                    <label for="settingVeryHard" class="block text-sm font-medium text-gray-700">❗ <span data-lang-key="veryHardCut">กัดยาก</span></label>
+                                    <input type="number" id="settingVeryHard" min="0.01" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                </div>
+                                <div>
+                                    <label for="settingExtremelyHard" class="block text-sm font-medium text-gray-700">🔴 <span data-lang-key="extremelyHardCut">กัดยากมาก</span></label>
+                                    <input type="number" id="settingExtremelyHard" min="0.01" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                </div>
+                                <button id="saveSettingsBtn" class="w-full mt-2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-3 text-sm rounded-md shadow-lg" data-lang-key="saveMultiplierBtn" data-settings-save data-settings-message-box="settingMessageBox">
+                                    บันทึกค่าตัวคูณ
+                                </button>
+                                <div id="settingMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
+                            </div>
+                        </div>
+                        <div class="settings-zone-right">
+                            <div class="settings-summary is-process-summary">
+                                <div class="settings-summary-header">
+                                    <h3 class="settings-summary-title" data-lang-key="savedProcessPricingTitle">กลุ่มการกัดและวัสดุที่กำหนดไว้</h3>
+                                    <span class="settings-summary-hint" data-lang-key="settingsSummaryClickHint">เลือกแถวเพื่อแก้ไข</span>
+                                </div>
+                                <div class="settings-summary-scroll">
+                                    <table class="settings-summary-table is-process">
+                                        <caption class="sr-only" data-lang-key="savedProcessPricingTitle">กลุ่มการกัดและวัสดุที่กำหนดไว้</caption>
+                                        <thead>
+                                            <tr>
+                                                <th scope="col" data-lang-key="summaryGroupColumn">กลุ่มการกัด</th>
+                                                <th scope="col" class="is-number" data-lang-key="summaryMultiplierColumn">ตัวคูณ</th>
+                                                <th scope="col" data-lang-key="summaryMaterialsInGroupColumn">วัสดุในกลุ่ม</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="processPricingSummaryBody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <aside class="settings-guide" data-settings-guide="process">
+                                <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
+                                <ol class="settings-guide-list">
+                                    <li data-lang-key="settingsGuideProcessStep1">กำหนดตัวคูณแต่ละกลุ่มจากความยากในการกัดจริงของโรงงาน</li>
+                                    <li data-lang-key="settingsGuideProcessStep2">ค่ายิ่งสูง โหมดปริมาณตัดออกจะให้ราคาสูงขึ้น และโหมดชั่วโมงจะประเมินความเร็วกัดช้าลง</li>
+                                    <li data-lang-key="settingsGuideProcessStep3">ตรวจวัสดุในตาราง แล้วกดบันทึกค่าตัวคูณ</li>
+                                </ol>
+                            </aside>
+                        </div>
+                    </div>
                     </section>
                     <!-- Moved: Excel Export Settings under Save Multipliers, refined layout -->
                     <section id="settingsPanelExcel" class="settings-panel space-y-3" role="tabpanel" aria-labelledby="settingsNavExcel" data-settings-panel="excel" data-settings-track-dirty="true" hidden>
-                        <h2 class="text-base font-semibold text-gray-700 border-b pb-2" data-lang-key="exportSettingsTitle">ตั้งค่าไฟล์บันทึก Excel</h2>
-                        <label for="excelFilePathInput" class="mt-2 block text-sm font-medium text-gray-700" data-lang-key="excelFilePathLabel">ตำแหน่งไฟล์ Excel</label>
-                        <div class="mt-1 flex items-center gap-2">
-                            <input type="text" id="excelFilePathInput" class="flex-1 px-2 py-1 text-xs font-mono border border-gray-300 rounded-md shadow-sm" data-lang-key-placeholder="excelFilePathPlaceholder">
-                            <button id="browseExcelPathBtn" class="px-2.5 py-1 bg-gray-300 hover:bg-gray-400 text-gray-900 font-bold text-sm rounded-md shadow shrink-0" data-lang-key="chooseExcelPathBtn">เลือกไฟล์...</button>
+                        <div class="settings-panel-header">
+                            <div>
+                                <div class="settings-panel-kicker" data-lang-key="settingsNavGroupSys">ระบบ &amp; การเชื่อมต่อ</div>
+                                <h2 class="text-base font-semibold text-gray-700" data-lang-key="exportSettingsTitle">ตั้งค่าไฟล์บันทึก Excel</h2>
+                                <p class="settings-panel-subtitle" data-lang-key="settingsExcelSubtitle">กำหนดสมุดงาน Excel ปลายทางสำหรับบันทึกผลจากหน้าหลัก PDF/JPG และ Multi-Assembly</p>
+                            </div>
                         </div>
-                        <div class="mt-2">
-                            <button id="saveExcelPathBtn" class="w-full px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-md shadow" data-lang-key="saveExcelPathBtn" data-settings-save data-settings-message-box="excelPathMessageBox">บันทึกตำแหน่งไฟล์</button>
+                        <div class="settings-two-zone is-balanced">
+                            <div class="settings-zone-left">
+                                <div class="settings-card space-y-3">
+                                    <div>
+                                        <label for="excelFilePathInput" class="block text-sm font-medium text-gray-700" data-lang-key="excelFilePathLabel">ตำแหน่งไฟล์ Excel</label>
+                                        <div class="mt-1 flex items-center gap-2">
+                                            <input type="text" id="excelFilePathInput" class="flex-1 px-2 py-1 text-xs font-mono border border-gray-300 rounded-md shadow-sm" data-lang-key-placeholder="excelFilePathPlaceholder">
+                                            <button id="browseExcelPathBtn" class="px-2.5 py-1 bg-gray-200 hover:bg-gray-300 text-gray-900 font-bold text-sm rounded-md border border-gray-300 shadow-sm shrink-0" data-lang-key="chooseExcelPathBtn">เลือกไฟล์...</button>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <button id="saveExcelPathBtn" class="w-full px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-md shadow" data-lang-key="saveExcelPathBtn" data-settings-save data-settings-message-box="excelPathMessageBox">บันทึกตำแหน่งไฟล์</button>
+                                    </div>
+                                    <div id="excelPathMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
+                                </div>
+                            </div>
+                            <div class="settings-zone-right">
+                                <aside class="settings-guide" data-settings-guide="excel">
+                                    <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
+                                    <ol class="settings-guide-list">
+                                    <li data-lang-key="settingsGuideExcelStep1">เลือกสมุดงาน Excel ที่ใช้เก็บผลคำนวณ</li>
+                                    <li data-lang-key="settingsGuideExcelStep2">บันทึกตำแหน่งไฟล์ และปิด Excel ก่อนบันทึกผล</li>
+                                    <li data-lang-key="settingsGuideExcelStep3">การบันทึกต่อเนื่องจะอยู่ในชีตรอบเดียวกัน; กดเริ่มใหม่เพื่อเริ่มชีตใหม่</li>
+                                    </ol>
+                                </aside>
+                            </div>
                         </div>
-                        <div id="excelPathMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
-                        <aside class="settings-guide" data-settings-guide="excel">
-                            <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
-                            <ol class="settings-guide-list">
-                            <li data-lang-key="settingsGuideExcelStep1">เลือกสมุดงาน Excel ที่ใช้เก็บผลคำนวณ</li>
-                            <li data-lang-key="settingsGuideExcelStep2">บันทึกตำแหน่งไฟล์ และปิด Excel ก่อนบันทึกผล</li>
-                            <li data-lang-key="settingsGuideExcelStep3">การบันทึกต่อเนื่องจะอยู่ในชีตรอบเดียวกัน; กดเริ่มใหม่เพื่อเริ่มชีตใหม่</li>
-                            </ol>
-                        </aside>
                     </section>
 
                     <!-- Manage Cutting Groups -->
                     <section id="settingsPanelCuttingGroups" class="settings-panel space-y-3" role="tabpanel" aria-labelledby="settingsNavCuttingGroups" data-settings-panel="cutting-groups" data-settings-track-dirty="true" hidden>
-                        <h2 class="text-lg font-semibold text-gray-700 border-b pb-2" data-lang-key="manageCuttingGroupsTitle">Manage Cutting Groups</h2>
-                        <div class="flex items-center justify-between mt-2">
+                        <div class="settings-panel-header">
+                            <div>
+                                <div class="settings-panel-kicker" data-lang-key="settingsNavGroupCalc">การคำนวณ CNC &amp; ราคาหลัก</div>
+                                <h2 class="text-lg font-semibold text-gray-700" data-lang-key="manageCuttingGroupsTitle">Manage Cutting Groups</h2>
+                                <p class="settings-panel-subtitle" data-lang-key="settingsCuttingGroupsSubtitle">จัดการกลุ่มการกัดและราคา Process สำหรับนำไปผูกกับวัสดุ</p>
+                            </div>
                             <div class="flex items-center gap-2">
                                 <button id="addCuttingGroupBtn" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-md shadow" data-lang-key="addCuttingGroupBtn">Add</button>
-                                <button id="editCuttingGroupBtn" class="px-2.5 py-1 bg-gray-300 hover:bg-gray-400 text-gray-900 font-bold text-sm rounded-md shadow disabled:opacity-50" disabled data-lang-key="editBtn">Edit</button>
+                                <button id="editCuttingGroupBtn" class="px-2.5 py-1 bg-gray-200 hover:bg-gray-300 text-gray-900 font-bold text-sm rounded-md border border-gray-300 shadow-sm disabled:opacity-50" disabled data-lang-key="editBtn">Edit</button>
                                 <button id="deleteCuttingGroupBtn" class="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white font-bold text-sm rounded-md shadow disabled:opacity-50" disabled data-lang-key="deleteBtn">Delete</button>
                             </div>
                         </div>
-
-                        <!-- Single-select Searchable Dropdown -->
-                        <div class="mt-3 bg-gray-50 p-3 rounded-lg border">
-                            <label class="block text-sm font-medium text-gray-700" data-lang-key="selectCuttingGroupLabel">Select Cutting Group</label>
-                            <div class="relative mt-1">
-                                <input type="text" id="cuttingGroupSelectInput" class="block w-full px-2 py-1 text-sm border border-gray-300 bg-white rounded-md shadow-sm" data-lang-key-placeholder="selectCuttingGroupPlaceholder" autocomplete="off" data-settings-ignore-dirty>
-                                <div id="cuttingGroupSelectDropdown" class="absolute left-0 right-0 mt-1 max-h-52 overflow-y-auto bg-white border rounded-md shadow-sm hidden"></div>
-                                <input type="hidden" id="cuttingGroupSelectedId" value="">
+                        <div class="settings-two-zone">
+                            <div class="settings-zone-left">
+                                <div class="settings-card space-y-3">
+                                    <!-- Single-select Searchable Dropdown -->
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700" data-lang-key="selectCuttingGroupLabel">Select Cutting Group</label>
+                                        <div class="relative mt-1">
+                                            <input type="text" id="cuttingGroupSelectInput" class="block w-full px-2 py-1 text-sm border border-gray-300 bg-white rounded-md shadow-sm" data-lang-key-placeholder="selectCuttingGroupPlaceholder" autocomplete="off" data-settings-ignore-dirty>
+                                            <div id="cuttingGroupSelectDropdown" class="absolute left-0 right-0 mt-1 max-h-52 overflow-y-auto bg-white border rounded-md shadow-sm hidden"></div>
+                                            <input type="hidden" id="cuttingGroupSelectedId" value="">
+                                        </div>
+                                    </div>
+                                    <div id="cuttingGroupForm" class="pt-2 border-t border-slate-200 hidden">
+                                        <div>
+                                            <label for="cuttingGroupNameInput" class="block text-sm font-medium text-gray-700" data-lang-key="cuttingGroupNameLabel">Cutting Group Name</label>
+                                            <input type="text" id="cuttingGroupNameInput" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                        </div>
+                                        <div class="mt-2">
+                                            <label for="cuttingGroupPriceInput" class="block text-sm font-medium text-gray-700" data-lang-key="processPriceLabel">Process Price</label>
+                                            <input type="number" id="cuttingGroupPriceInput" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                        </div>
+                                        <div class="mt-3 flex items-center gap-2">
+                                            <button id="saveCuttingGroupBtn" class="px-2.5 py-1 bg-green-600 hover:bg-green-700 text-white font-bold text-sm rounded-md shadow" data-lang-key="saveCuttingGroupBtn" data-settings-save data-settings-message-box="cuttingGroupFormMessageBox">Save</button>
+                                            <button id="cancelCuttingGroupBtn" class="px-2.5 py-1 bg-gray-200 hover:bg-gray-300 text-gray-900 font-bold text-sm rounded-md border border-gray-300 shadow-sm" data-lang-key="cancelCuttingGroupBtn">Cancel</button>
+                                        </div>
+                                        <div id="cuttingGroupFormMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="settings-zone-right">
+                                <div class="settings-card">
+                                    <div id="cuttingGroupList" class="space-y-2"></div>
+                                </div>
+                                <aside class="settings-guide" data-settings-guide="cutting-groups">
+                                    <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
+                                    <ol class="settings-guide-list">
+                                    <li data-lang-key="settingsGuideCuttingGroupsStep1">เลือกกลุ่มเดิมเพื่อแก้ไข หรือกดเพิ่มเพื่อสร้างกลุ่มใหม่</li>
+                                    <li data-lang-key="settingsGuideCuttingGroupsStep2">ระบุชื่อกลุ่มและราคา Process ที่ต้องการบันทึก</li>
+                                    <li data-lang-key="settingsGuideCuttingGroupsStep3">กดบันทึกแล้วกำหนดกลุ่มให้วัสดุ; ควรย้ายวัสดุก่อนลบกลุ่ม</li>
+                                    </ol>
+                                </aside>
                             </div>
                         </div>
-                        <div id="cuttingGroupForm" class="mt-3 hidden">
-                            <div>
-                                <label for="cuttingGroupNameInput" class="block text-sm font-medium text-gray-700" data-lang-key="cuttingGroupNameLabel">Cutting Group Name</label>
-                                <input type="text" id="cuttingGroupNameInput" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                            </div>
-                            <div class="mt-2">
-                                <label for="cuttingGroupPriceInput" class="block text-sm font-medium text-gray-700" data-lang-key="processPriceLabel">Process Price</label>
-                                <input type="number" id="cuttingGroupPriceInput" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                            </div>
-                            <div class="mt-3 flex items-center gap-2">
-                                <button id="saveCuttingGroupBtn" class="px-2.5 py-1 bg-green-600 hover:bg-green-700 text-white font-bold text-sm rounded-md shadow" data-lang-key="saveCuttingGroupBtn" data-settings-save data-settings-message-box="cuttingGroupFormMessageBox">Save</button>
-                                <button id="cancelCuttingGroupBtn" class="px-2.5 py-1 bg-gray-300 hover:bg-gray-400 text-gray-900 font-bold text-sm rounded-md shadow" data-lang-key="cancelCuttingGroupBtn">Cancel</button>
-                            </div>
-                            <div id="cuttingGroupFormMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
-                        </div>
-                        <div id="cuttingGroupList" class="mt-3 space-y-2"></div>
-                        <aside class="settings-guide" data-settings-guide="cutting-groups">
-                            <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
-                            <ol class="settings-guide-list">
-                            <li data-lang-key="settingsGuideCuttingGroupsStep1">เลือกกลุ่มเดิมเพื่อแก้ไข หรือกดเพิ่มเพื่อสร้างกลุ่มใหม่</li>
-                            <li data-lang-key="settingsGuideCuttingGroupsStep2">ระบุชื่อกลุ่มและราคา Process ที่ต้องการบันทึก</li>
-                            <li data-lang-key="settingsGuideCuttingGroupsStep3">กดบันทึกแล้วกำหนดกลุ่มให้วัสดุ; ควรย้ายวัสดุก่อนลบกลุ่ม</li>
-                            </ol>
-                        </aside>
                     </section>
                 </div>
 
                 <!-- Column 2: Material Management -->
                   <div class="settings-panel-stack">
                       <section id="settingsPanelMaterials" class="settings-panel space-y-3" role="tabpanel" aria-labelledby="settingsNavMaterials" data-settings-panel="materials" data-settings-track-dirty="true" hidden>
-                          <h2 class="text-lg font-semibold text-gray-700 border-b pb-2" data-lang-key="manageMaterialTitle">จัดการข้อมูลและราคาวัสดุ</h2>
-                          
-                          <div class="flex items-end space-x-2">
-                              <div class="flex-grow">
-                                  <label class="block text-sm font-medium text-gray-700" data-lang-key="searchMaterialLabel">ค้นหา / เลือกวัสดุ (เพิ่ม/แก้ไข)</label>
-                                  <div class="relative mt-1">
-                                      <input type="text" id="manageMaterialSelectInput" onfocus="this.select()" class="block w-full px-2 py-1 text-sm border border-gray-300 bg-white rounded-md shadow-sm" data-lang-key-placeholder="searchMaterialPlaceholder" placeholder="พิมพ์ชื่อเพื่อค้นหา หรือเพิ่มใหม่..." autocomplete="off" data-settings-ignore-dirty>
-                                      <div id="manageMaterialSelectDropdown" class="absolute z-20 w-full bg-white border rounded-md mt-1 hidden max-h-52 overflow-y-auto shadow-lg"></div>
+                          <div class="settings-panel-header">
+                              <div>
+                                  <div class="settings-panel-kicker" data-lang-key="settingsNavGroupDb">ฐานข้อมูลวัสดุ &amp; ราคา</div>
+                                  <h2 class="text-lg font-semibold text-gray-700" data-lang-key="manageMaterialTitle">จัดการข้อมูลและราคาวัสดุ</h2>
+                                  <p class="settings-panel-subtitle" data-lang-key="settingsMaterialsSubtitle">แก้ไขหรือเพิ่มวัสดุใหม่ทางซ้าย และคลิกแถวในตารางขวาเพื่อโหลดข้อมูลทันที</p>
+                              </div>
+                          </div>
+                          <div class="settings-two-zone">
+                              <div class="settings-zone-left">
+                                  <div class="settings-card space-y-3">
+                                      <div class="flex items-end space-x-2">
+                                          <div class="flex-grow">
+                                              <label class="block text-sm font-medium text-gray-700" data-lang-key="searchMaterialLabel">ค้นหา / เลือกวัสดุ (เพิ่ม/แก้ไข)</label>
+                                              <div class="relative mt-1">
+                                                  <input type="text" id="manageMaterialSelectInput" onfocus="this.select()" class="block w-full px-2 py-1 text-sm border border-gray-300 bg-white rounded-md shadow-sm" data-lang-key-placeholder="searchMaterialPlaceholder" placeholder="พิมพ์ชื่อเพื่อค้นหา หรือเพิ่มใหม่..." autocomplete="off" data-settings-ignore-dirty>
+                                                  <div id="manageMaterialSelectDropdown" class="absolute z-20 w-full bg-white border rounded-md mt-1 hidden max-h-52 overflow-y-auto shadow-lg"></div>
+                                              </div>
+                                          </div>
+                                          <button id="clearMaterialFormBtn" class="px-2.5 py-1 bg-gray-200 hover:bg-gray-300 text-gray-900 font-bold text-sm rounded-md border border-gray-300 shadow-sm" data-lang-key="clearBtn">เริ่มใหม่</button>
+                                      </div>
+
+                                      <div class="flex gap-2">
+                                          <div class="w-1/2">
+                                              <label for="manageMaterialName" class="block text-sm font-medium text-gray-700" data-lang-key="materialNameLabel">ชื่อวัสดุ</label>
+                                              <input type="text" id="manageMaterialName" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm" data-lang-key-placeholder="newMaterialNamePlaceholder">
+                                          </div>
+                                          <div class="w-1/2">
+                                              <label for="manageMaterialGroup" class="block text-sm font-medium text-gray-700" data-lang-key="cuttingGroupLabel">กลุ่มการกัด</label>
+                                              <select id="manageMaterialGroup" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 bg-white rounded-md shadow-sm"></select>
+                                          </div>
+                                      </div>
+
+                                      <div data-legacy-machining-rates class="hidden grid-cols-2 gap-2 rounded-md border border-indigo-100 bg-indigo-50 p-2" aria-hidden="true">
+                                          <div>
+                                              <label for="manageMaterialRoughRate" class="block text-xs font-medium text-indigo-800" data-lang-key="materialRoughRateLabel">ความเร็วกัดเฉพาะวัสดุ (mm³/ชั่วโมง)</label>
+                                              <input type="number" id="manageMaterialRoughRate" placeholder="ใช้ค่ากลาง" min="0" step="1" class="mt-1 block w-full px-2 py-1 text-sm border border-indigo-200 rounded-md shadow-sm">
+                                          </div>
+                                          <div>
+                                              <label for="manageMaterialFinishRate" class="block text-xs font-medium text-indigo-800" data-lang-key="materialFinishRateLabel">ความเร็วเก็บผิวเฉพาะวัสดุ (mm²/ชั่วโมง)</label>
+                                              <input type="number" id="manageMaterialFinishRate" placeholder="ใช้ค่ากลาง" min="0" step="1" class="mt-1 block w-full px-2 py-1 text-sm border border-indigo-200 rounded-md shadow-sm">
+                                          </div>
+                                          <p class="col-span-2 text-[11px] leading-snug text-indigo-600" data-lang-key="materialMachiningRateHelp">เว้นว่างเพื่อให้อัตโนมัติตามกลุ่มการกัด; ค่าที่ต่ำกว่าจะประเมินเวลาได้นานขึ้น</p>
+                                      </div>
+
+                                      <div class="flex gap-2">
+                                          <div class="w-1/3">
+                                              <label for="manageMaterialDensity" class="block text-sm font-medium text-gray-700">Density (g/cm³)</label>
+                                              <input type="number" id="manageMaterialDensity" placeholder="e.g., 8.19" min="0.01" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                          </div>
+                                          <div class="w-1/3">
+                                              <label for="manageMaterialPrice" class="block text-sm font-medium text-gray-700" data-lang-key="priceLabel">ราคา</label>
+                                              <input type="number" id="manageMaterialPrice" placeholder="0.000000" min="0" step="0.000001" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                          </div>
+                                          <div class="w-1/3">
+                                              <label class="block text-sm font-medium text-gray-700" data-lang-key="unitLabel">หน่วย</label>
+                                              <div class="flex flex-col mt-1">
+                                                  <div class="flex items-center">
+                                                      <input id="manageMaterialUnitKg" name="manageMaterialUnit" type="radio" value="kg" class="h-3 w-3 text-blue-600" checked>
+                                                      <label for="manageMaterialUnitKg" class="ml-1 text-[10px] text-gray-900" data-lang-key="bahtPerKg">บาท/Kg</label>
+                                                  </div>
+                                                  <div class="flex items-center mt-1">
+                                                      <input id="manageMaterialUnitSqMM" name="manageMaterialUnit" type="radio" value="mm2" class="h-3 w-3 text-blue-600">
+                                                      <label for="manageMaterialUnitSqMM" class="ml-1 text-[10px] text-gray-900">บาท/mm²</label>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+
+                                      <div class="flex gap-2 pt-1">
+                                          <button id="saveMaterialDataBtn" class="flex-grow bg-teal-600 hover:bg-teal-700 text-white font-bold py-1.5 px-3 text-sm rounded-md shadow-lg" data-lang-key="saveBtn" data-settings-save data-settings-message-box="manageMaterialMessageBox">บันทึกข้อมูล/ราคา</button>
+                                          <button id="deleteMaterialDataBtn" class="px-4 bg-red-600 hover:bg-red-700 text-white font-bold py-1.5 text-sm rounded-md shadow-lg disabled:opacity-50" disabled data-lang-key="deleteBtn">ลบ</button>
+                                      </div>
+                                      <div id="manageMaterialMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
+                                      <input type="hidden" id="manageMaterialOriginalName">
+                                  </div>
+                                  <aside class="settings-guide" data-settings-guide="materials">
+                                      <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
+                                      <ol class="settings-guide-list">
+                                          <li data-lang-key="settingsGuideMaterialsStep1">ค้นหาหรือคลิกวัสดุในตารางเพื่อแก้ไข หรือกดเริ่มใหม่เพื่อเพิ่มวัสดุ</li>
+                                          <li data-lang-key="settingsGuideMaterialsStep2">กรอกชื่อ กลุ่มการกัด Density ราคา และหน่วยให้ถูกต้อง</li>
+                                          <li data-lang-key="settingsGuideMaterialsStep3">กดบันทึก และตรวจค่าจากตาราง</li>
+                                      </ol>
+                                  </aside>
+                              </div>
+                              <div class="settings-zone-right">
+                                  <div class="settings-summary">
+                                      <div class="settings-summary-header">
+                                          <h3 class="settings-summary-title" data-lang-key="savedMaterialsTitle">รายการวัสดุที่บันทึกไว้</h3>
+                                          <span class="settings-summary-hint" data-lang-key="settingsSummaryClickHint">เลือกแถวเพื่อแก้ไข</span>
+                                      </div>
+                                      <div class="settings-summary-scroll">
+                                          <table class="settings-summary-table is-materials">
+                                              <caption class="sr-only" data-lang-key="savedMaterialsTitle">รายการวัสดุที่บันทึกไว้</caption>
+                                              <thead>
+                                                  <tr>
+                                                      <th scope="col" data-lang-key="summaryNameColumn">ชื่อรายการ</th>
+                                                      <th scope="col" data-lang-key="summaryGroupColumn">กลุ่มการกัด</th>
+                                                      <th scope="col" class="is-number" data-lang-key="summaryDensityColumn">Density (g/cm³)</th>
+                                                      <th scope="col" class="is-number" data-lang-key="summaryPriceColumn">ราคา</th>
+                                                      <th scope="col" data-lang-key="summaryUnitColumn">หน่วย</th>
+                                                  </tr>
+                                              </thead>
+                                              <tbody id="materialsSummaryBody"></tbody>
+                                          </table>
+                                      </div>
                                   </div>
                               </div>
-                              <button id="clearMaterialFormBtn" class="px-2.5 py-1 bg-gray-300 hover:bg-gray-400 text-gray-900 font-bold text-sm rounded-md shadow-lg" data-lang-key="clearBtn">เริ่มใหม่</button>
                           </div>
-
-                          <div class="flex gap-2 mt-2">
-                              <div class="w-1/2">
-                                  <label for="manageMaterialName" class="block text-sm font-medium text-gray-700" data-lang-key="materialNameLabel">ชื่อวัสดุ</label>
-                                  <input type="text" id="manageMaterialName" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm" data-lang-key-placeholder="newMaterialNamePlaceholder">
-                              </div>
-                              <div class="w-1/2">
-                                  <label for="manageMaterialGroup" class="block text-sm font-medium text-gray-700" data-lang-key="cuttingGroupLabel">กลุ่มการกัด</label>
-                                  <select id="manageMaterialGroup" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 bg-white rounded-md shadow-sm"></select>
-                              </div>
-                          </div>
-
-                          <div data-legacy-machining-rates class="hidden grid-cols-2 gap-2 mt-2 rounded-md border border-indigo-100 bg-indigo-50 p-2" aria-hidden="true">
-                              <div>
-                                  <label for="manageMaterialRoughRate" class="block text-xs font-medium text-indigo-800" data-lang-key="materialRoughRateLabel">ความเร็วกัดเฉพาะวัสดุ (mm³/ชั่วโมง)</label>
-                                  <input type="number" id="manageMaterialRoughRate" placeholder="ใช้ค่ากลาง" min="0" step="1" class="mt-1 block w-full px-2 py-1 text-sm border border-indigo-200 rounded-md shadow-sm">
-                              </div>
-                              <div>
-                                  <label for="manageMaterialFinishRate" class="block text-xs font-medium text-indigo-800" data-lang-key="materialFinishRateLabel">ความเร็วเก็บผิวเฉพาะวัสดุ (mm²/ชั่วโมง)</label>
-                                  <input type="number" id="manageMaterialFinishRate" placeholder="ใช้ค่ากลาง" min="0" step="1" class="mt-1 block w-full px-2 py-1 text-sm border border-indigo-200 rounded-md shadow-sm">
-                              </div>
-                              <p class="col-span-2 text-[11px] leading-snug text-indigo-600" data-lang-key="materialMachiningRateHelp">เว้นว่างเพื่อให้อัตโนมัติตามกลุ่มการกัด; ค่าที่ต่ำกว่าจะประเมินเวลาได้นานขึ้น</p>
-                          </div>
-
-                          <div class="flex gap-2 mt-2">
-                              <div class="w-1/3">
-                                  <label for="manageMaterialDensity" class="block text-sm font-medium text-gray-700">Density (g/cm³)</label>
-                                  <input type="number" id="manageMaterialDensity" placeholder="e.g., 8.19" min="0.01" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                              </div>
-                              <div class="w-1/3">
-                                  <label for="manageMaterialPrice" class="block text-sm font-medium text-gray-700" data-lang-key="priceLabel">ราคา</label>
-                                  <input type="number" id="manageMaterialPrice" placeholder="0.000000" min="0" step="0.000001" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                              </div>
-                              <div class="w-1/3">
-                                  <label class="block text-sm font-medium text-gray-700" data-lang-key="unitLabel">หน่วย</label>
-                                  <div class="flex flex-col mt-1">
-                                      <div class="flex items-center">
-                                          <input id="manageMaterialUnitKg" name="manageMaterialUnit" type="radio" value="kg" class="h-3 w-3 text-blue-600" checked>
-                                          <label for="manageMaterialUnitKg" class="ml-1 text-[10px] text-gray-900" data-lang-key="bahtPerKg">บาท/Kg</label>
-                                      </div>
-                                      <div class="flex items-center mt-1">
-                                          <input id="manageMaterialUnitSqMM" name="manageMaterialUnit" type="radio" value="mm2" class="h-3 w-3 text-blue-600">
-                                          <label for="manageMaterialUnitSqMM" class="ml-1 text-[10px] text-gray-900">บาท/mm²</label>
-                                      </div>
-                                  </div>
-                              </div>
-                          </div>
-
-                          <div class="flex gap-2 mt-4">
-                              <button id="saveMaterialDataBtn" class="flex-grow bg-teal-600 hover:bg-teal-700 text-white font-bold py-1.5 px-3 text-sm rounded-md shadow-lg" data-lang-key="saveBtn" data-settings-save data-settings-message-box="manageMaterialMessageBox">บันทึกข้อมูล/ราคา</button>
-                              <button id="deleteMaterialDataBtn" class="px-4 bg-red-600 hover:bg-red-700 text-white font-bold py-1.5 text-sm rounded-md shadow-lg disabled:opacity-50" disabled data-lang-key="deleteBtn">ลบ</button>
-                          </div>
-                          
-                          <div id="manageMaterialMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
-                          <input type="hidden" id="manageMaterialOriginalName">
-                          <div class="settings-summary">
-                              <div class="settings-summary-header">
-                                  <h3 class="settings-summary-title" data-lang-key="savedMaterialsTitle">รายการวัสดุที่บันทึกไว้</h3>
-                                  <span class="settings-summary-hint" data-lang-key="settingsSummaryClickHint">เลือกแถวเพื่อแก้ไข</span>
-                              </div>
-                              <div class="settings-summary-scroll">
-                                  <table class="settings-summary-table is-materials">
-                                      <caption class="sr-only" data-lang-key="savedMaterialsTitle">รายการวัสดุที่บันทึกไว้</caption>
-                                      <thead>
-                                          <tr>
-                                              <th scope="col" data-lang-key="summaryNameColumn">ชื่อรายการ</th>
-                                              <th scope="col" data-lang-key="summaryGroupColumn">กลุ่มการกัด</th>
-                                              <th scope="col" class="is-number" data-lang-key="summaryDensityColumn">Density (g/cm³)</th>
-                                              <th scope="col" class="is-number" data-lang-key="summaryPriceColumn">ราคา</th>
-                                              <th scope="col" data-lang-key="summaryUnitColumn">หน่วย</th>
-                                          </tr>
-                                      </thead>
-                                      <tbody id="materialsSummaryBody"></tbody>
-                                  </table>
-                              </div>
-                          </div>
-                          <aside class="settings-guide" data-settings-guide="materials">
-                              <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
-                              <ol class="settings-guide-list">
-                                  <li data-lang-key="settingsGuideMaterialsStep1">ค้นหาหรือคลิกวัสดุในตารางเพื่อแก้ไข หรือกดเริ่มใหม่เพื่อเพิ่มวัสดุ</li>
-                                  <li data-lang-key="settingsGuideMaterialsStep2">กรอกชื่อ กลุ่มการกัด Density ราคา และหน่วยให้ถูกต้อง</li>
-                                  <li data-lang-key="settingsGuideMaterialsStep3">กดบันทึก และตรวจค่าจากตาราง</li>
-                              </ol>
-                          </aside>
                       </section>
                     <section id="settingsPanelCoating" class="settings-panel space-y-3" role="tabpanel" aria-labelledby="settingsNavCoating" data-settings-panel="coating" data-settings-track-dirty="true" hidden>
-                        <h2 class="text-lg font-semibold text-gray-700 border-b pb-2" data-lang-key="setCoatingPriceTitle">ตั้งราคา Coating</h2>
-                        <div>
-                            <label for="coatingPriceSelect" class="block text-sm font-medium text-gray-700" data-lang-key="selectCoatingLabel">เลือก Coating</label>
-                            <select id="coatingPriceSelect" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 bg-white rounded-md shadow-sm" data-settings-ignore-dirty></select>
-                            <!-- V5.4: Coating CRUD buttons -->
-                            <div class="flex gap-1 mt-2">
-                                <button id="addCoatingBtn" type="button" class="flex-1 px-2 py-1 text-xs bg-green-500 hover:bg-green-600 text-white font-bold rounded shadow" data-lang-key="addCoatingBtn">➕ เพิ่ม</button>
-                                <button id="editCoatingBtn" type="button" class="flex-1 px-2 py-1 text-xs bg-yellow-500 hover:bg-yellow-600 text-white font-bold rounded shadow" data-lang-key="editCoatingBtn">✏️ แก้ไข</button>
-                                <button id="deleteCoatingBtn" type="button" class="flex-1 px-2 py-1 text-xs bg-red-500 hover:bg-red-600 text-white font-bold rounded shadow" data-lang-key="deleteCoatingBtn">🗑️ ลบ</button>
+                        <div class="settings-panel-header">
+                            <div>
+                                <div class="settings-panel-kicker" data-lang-key="settingsNavGroupDb">ฐานข้อมูลวัสดุ &amp; ราคา</div>
+                                <h2 class="text-lg font-semibold text-gray-700" data-lang-key="setCoatingPriceTitle">ตั้งราคา Coating</h2>
+                                <p class="settings-panel-subtitle" data-lang-key="settingsCoatingSubtitle">จัดการรายการชุบผิว/ชุบแข็ง และกำหนดราคาต่อตารางนิ้วหรือกิโลกรัม</p>
                             </div>
                         </div>
-                        <div>
-                            <label for="coatingPriceInput" class="block text-sm font-medium text-gray-700" data-lang-key="priceLabel">ราคา</label>
-                            <input type="number" id="coatingPriceInput" placeholder="0.00" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700" data-lang-key="unitLabel">หน่วย</label>
-                            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1">
-                                <div class="flex items-center">
-                                    <input id="coatingUnitSqInch" name="coatingPriceUnit" type="radio" value="sq.inch" class="h-4 w-4 text-blue-600 border-gray-300 focus:ring-blue-500" checked>
-                                    <label for="coatingUnitSqInch" class="ml-2 block text-sm text-gray-900" data-lang-key="bahtPerSqInch">บาท / in²</label>
+                        <div class="settings-two-zone">
+                            <div class="settings-zone-left">
+                                <div class="settings-card space-y-3">
+                                    <div>
+                                        <label for="coatingPriceSelect" class="block text-sm font-medium text-gray-700" data-lang-key="selectCoatingLabel">เลือก Coating</label>
+                                        <select id="coatingPriceSelect" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 bg-white rounded-md shadow-sm" data-settings-ignore-dirty></select>
+                                        <!-- V5.4: Coating CRUD buttons -->
+                                        <div class="flex gap-1.5 mt-2">
+                                            <button id="addCoatingBtn" type="button" class="flex-1 px-2 py-1 text-xs bg-green-600 hover:bg-green-700 text-white font-bold rounded shadow" data-lang-key="addCoatingBtn">➕ เพิ่ม</button>
+                                            <button id="editCoatingBtn" type="button" class="flex-1 px-2 py-1 text-xs bg-amber-500 hover:bg-amber-600 text-white font-bold rounded shadow" data-lang-key="editCoatingBtn">✏️ แก้ไข</button>
+                                            <button id="deleteCoatingBtn" type="button" class="flex-1 px-2 py-1 text-xs bg-red-600 hover:bg-red-700 text-white font-bold rounded shadow" data-lang-key="deleteCoatingBtn">🗑️ ลบ</button>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label for="coatingPriceInput" class="block text-sm font-medium text-gray-700" data-lang-key="priceLabel">ราคา</label>
+                                        <input type="number" id="coatingPriceInput" placeholder="0.00" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700" data-lang-key="unitLabel">หน่วย</label>
+                                        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1">
+                                            <div class="flex items-center">
+                                                <input id="coatingUnitSqInch" name="coatingPriceUnit" type="radio" value="sq.inch" class="h-4 w-4 text-blue-600 border-gray-300 focus:ring-blue-500" checked>
+                                                <label for="coatingUnitSqInch" class="ml-2 block text-sm text-gray-900" data-lang-key="bahtPerSqInch">บาท / in²</label>
+                                            </div>
+                                            <div class="flex items-center">
+                                                <input id="coatingUnitKg" name="coatingPriceUnit" type="radio" value="kg" class="h-4 w-4 text-blue-600 border-gray-300 focus:ring-blue-500">
+                                                <label for="coatingUnitKg" class="ml-2 block text-sm text-gray-900" data-lang-key="bahtPerKg">บาท / Kg</label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <button id="saveCoatingPriceBtn" class="w-full mt-2 bg-purple-600 hover:bg-purple-700 text-white font-bold py-1.5 px-3 text-sm rounded-md shadow-lg" data-lang-key="saveCoatingPriceBtn" data-settings-save data-settings-message-box="coatingPriceMessageBox">
+                                        บันทึกราคา Coating
+                                    </button>
+                                    <div id="coatingPriceMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
                                 </div>
-                                <div class="flex items-center">
-                                    <input id="coatingUnitKg" name="coatingPriceUnit" type="radio" value="kg" class="h-4 w-4 text-blue-600 border-gray-300 focus:ring-blue-500">
-                                    <label for="coatingUnitKg" class="ml-2 block text-sm text-gray-900" data-lang-key="bahtPerKg">บาท / Kg</label>
+                                <aside class="settings-guide" data-settings-guide="coating">
+                                    <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
+                                    <ol class="settings-guide-list">
+                                        <li data-lang-key="settingsGuideCoatingStep1">เลือก Coating เดิม หรือใช้ปุ่มเพิ่ม แก้ไข และลบรายการ</li>
+                                        <li data-lang-key="settingsGuideCoatingStep2">กรอกราคาและเลือกหน่วยต่อตารางนิ้วหรือต่อกิโลกรัม</li>
+                                        <li data-lang-key="settingsGuideCoatingStep3">กดบันทึกราคา; เลือกแถวในตารางเมื่อต้องการกลับมาแก้ไข</li>
+                                    </ol>
+                                </aside>
+                            </div>
+                            <div class="settings-zone-right">
+                                <div class="settings-summary is-coating-summary">
+                                    <div class="settings-summary-header">
+                                        <h3 class="settings-summary-title" data-lang-key="savedCoatingsTitle">ราคาปัจจุบันของ Coating</h3>
+                                        <span class="settings-summary-hint" data-lang-key="settingsSummaryClickHint">เลือกแถวเพื่อแก้ไข</span>
+                                    </div>
+                                    <div class="settings-summary-scroll">
+                                        <table class="settings-summary-table is-coating">
+                                        <caption class="sr-only" data-lang-key="savedCoatingsTitle">ราคาปัจจุบันของ Coating</caption>
+                                            <thead>
+                                                <tr>
+                                                    <th scope="col" data-lang-key="summaryNameColumn">ชื่อรายการ</th>
+                                                    <th scope="col" class="is-number" data-lang-key="summaryPriceColumn">ราคา</th>
+                                                    <th scope="col" data-lang-key="summaryUnitColumn">หน่วย</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="coatingSummaryBody"></tbody>
+                                        </table>
+                                    </div>
                                 </div>
                             </div>
                         </div>
-                        <button id="saveCoatingPriceBtn" class="w-full mt-2 bg-purple-600 hover:bg-purple-700 text-white font-bold py-1.5 px-3 text-sm rounded-md shadow-lg" data-lang-key="saveCoatingPriceBtn" data-settings-save data-settings-message-box="coatingPriceMessageBox">
-                            บันทึกราคา Coating
-                        </button>
-                        <div id="coatingPriceMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
-                        <div class="settings-summary is-coating-summary">
-                            <div class="settings-summary-header">
-                                <h3 class="settings-summary-title" data-lang-key="savedCoatingsTitle">ราคาปัจจุบันของ Coating</h3>
-                                <span class="settings-summary-hint" data-lang-key="settingsSummaryClickHint">เลือกแถวเพื่อแก้ไข</span>
-                            </div>
-                            <div class="settings-summary-scroll">
-                                <table class="settings-summary-table is-coating">
-                                <caption class="sr-only" data-lang-key="savedCoatingsTitle">ราคาปัจจุบันของ Coating</caption>
-                                    <thead>
-                                        <tr>
-                                            <th scope="col" data-lang-key="summaryNameColumn">ชื่อรายการ</th>
-                                            <th scope="col" class="is-number" data-lang-key="summaryPriceColumn">ราคา</th>
-                                            <th scope="col" data-lang-key="summaryUnitColumn">หน่วย</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="coatingSummaryBody"></tbody>
-                                </table>
-                            </div>
-                        </div>
-                        <aside class="settings-guide" data-settings-guide="coating">
-                            <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
-                            <ol class="settings-guide-list">
-                                <li data-lang-key="settingsGuideCoatingStep1">เลือก Coating เดิม หรือใช้ปุ่มเพิ่ม แก้ไข และลบรายการ</li>
-                                <li data-lang-key="settingsGuideCoatingStep2">กรอกราคาและเลือกหน่วยต่อตารางนิ้วหรือต่อกิโลกรัม</li>
-                                <li data-lang-key="settingsGuideCoatingStep3">กดบันทึกราคา; เลือกแถวในตารางเมื่อต้องการกลับมาแก้ไข</li>
-                            </ol>
-                        </aside>
                     </section>
 
                     <!-- API Settings Card (moved from Column 1 — placed below Coating Price) -->
                     <section id="settingsPanelApi" class="settings-panel space-y-3" role="tabpanel" aria-labelledby="settingsNavApi" data-settings-panel="api" hidden>
-                        <h2 class="text-lg font-semibold text-purple-700 border-b border-purple-200 pb-2" data-lang-key="apiSettingsTitle">🔌 ตั้งค่า API</h2>
-                        <p class="mt-2 text-xs text-gray-600" data-lang-key="apiSettingsDesc">เชื่อมต่อ Gemini และ OpenRouter (Fallback) สำหรับวิเคราะห์แบบ PDF/JPG</p>
-                        <button id="openApiSettingsBtn" class="w-full mt-3 px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold text-sm rounded-md shadow" data-lang-key="apiSettingsBtn">⚙️ ตั้งค่า API</button>
-                        <aside class="settings-guide" data-settings-guide="api">
-                            <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
-                            <ol class="settings-guide-list">
-                            <li data-lang-key="settingsGuideApiStep1">เปิดหน้าต่างตั้งค่า AI และเลือกโหมดที่บัญชีใช้งานได้</li>
-                            <li data-lang-key="settingsGuideApiStep2">หากใช้ Key ของตนเอง ให้ตั้งค่าอย่างน้อยหนึ่งบริการจาก Gemini, OpenRouter หรือ OpenAI พร้อม Model</li>
-                            <li data-lang-key="settingsGuideApiStep3">บันทึกแล้วทดลอง PDF/JPG หนึ่งไฟล์; API Key ไม่รวมใน Backup Settings</li>
-                            </ol>
-                        </aside>
+                        <div class="settings-panel-header">
+                            <div>
+                                <div class="settings-panel-kicker" data-lang-key="settingsNavGroupSys">ระบบ &amp; การเชื่อมต่อ</div>
+                                <h2 class="text-lg font-semibold text-purple-700" data-lang-key="apiSettingsTitle">🔌 ตั้งค่า API</h2>
+                                <p class="settings-panel-subtitle" data-lang-key="settingsApiSubtitle">จัดการผู้ให้บริการ AI (Gemini / OpenRouter / OpenAI) และ API Key ของคุณเอง (BYOK)</p>
+                            </div>
+                        </div>
+                        <div class="settings-two-zone is-balanced">
+                            <div class="settings-zone-left">
+                                <div class="settings-card space-y-3">
+                                    <p class="text-xs text-gray-600 leading-relaxed" data-lang-key="apiSettingsDesc">เชื่อมต่อ Gemini และ OpenRouter (Fallback) สำหรับวิเคราะห์แบบ PDF/JPG</p>
+                                    <button id="openApiSettingsBtn" class="w-full px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-md shadow" data-lang-key="apiSettingsBtn">⚙️ ตั้งค่า API</button>
+                                </div>
+                            </div>
+                            <div class="settings-zone-right">
+                                <aside class="settings-guide" data-settings-guide="api">
+                                    <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
+                                    <ol class="settings-guide-list">
+                                    <li data-lang-key="settingsGuideApiStep1">เปิดหน้าต่างตั้งค่า AI และเลือกโหมดที่บัญชีใช้งานได้</li>
+                                    <li data-lang-key="settingsGuideApiStep2">หากใช้ Key ของตนเอง ให้ตั้งค่าอย่างน้อยหนึ่งบริการจาก Gemini, OpenRouter หรือ OpenAI พร้อม Model</li>
+                                    <li data-lang-key="settingsGuideApiStep3">บันทึกแล้วทดลอง PDF/JPG หนึ่งไฟล์; API Key ไม่รวมใน Backup Settings</li>
+                                    </ol>
+                                </aside>
+                            </div>
+                        </div>
                     </section>
                   </div>
                   
@@ -2024,172 +2528,228 @@
                      <div class="settings-panel-contents">
                         
                     <section id="settingsPanelProcesses" class="settings-panel space-y-3" role="tabpanel" aria-labelledby="settingsNavProcesses" data-settings-panel="processes" data-settings-track-dirty="true" hidden>
-                        <h2 class="text-lg font-semibold text-gray-700 border-b pb-2" data-lang-key="setProcessPriceTitle">ตั้งราคากระบวนการ (Surface / Wire Cut / EDM)</h2>
-                        <div>
-                            <label for="settingGrindingPrice" class="block text-sm font-medium text-gray-700" data-lang-key="processGrindingPrice">Surface: ผิวเจียร (บาท / in²)</label>
-                            <input type="number" id="settingGrindingPrice" placeholder="0.00" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                        <div class="settings-panel-header">
+                            <div>
+                                <div class="settings-panel-kicker" data-lang-key="settingsNavGroupCalc">การคำนวณ CNC &amp; ราคาหลัก</div>
+                                <h2 class="text-lg font-semibold text-gray-700" data-lang-key="setProcessPriceTitle">ตั้งราคากระบวนการ (Surface / Wire Cut / EDM)</h2>
+                                <p class="settings-panel-subtitle" data-lang-key="settingsProcessesSubtitle">กำหนดอัตราค่าบริการผิวเจียร ผิวยิงทราย และ Wire Cut / EDM</p>
+                            </div>
                         </div>
-                        <div>
-                            <label for="settingSandblastPrice" class="block text-sm font-medium text-gray-700" data-lang-key="processSandblastPrice">Surface: ผิวยิงทราย (บาท / in²)</label>
-                            <input type="number" id="settingSandblastPrice" placeholder="0.00" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                        <div class="settings-two-zone is-balanced">
+                            <div class="settings-zone-left">
+                                <div class="settings-card space-y-3">
+                                    <div>
+                                        <label for="settingGrindingPrice" class="block text-sm font-medium text-gray-700" data-lang-key="processGrindingPrice">Surface: ผิวเจียร (บาท / in²)</label>
+                                        <input type="number" id="settingGrindingPrice" placeholder="0.00" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                    </div>
+                                    <div>
+                                        <label for="settingSandblastPrice" class="block text-sm font-medium text-gray-700" data-lang-key="processSandblastPrice">Surface: ผิวยิงทราย (บาท / in²)</label>
+                                        <input type="number" id="settingSandblastPrice" placeholder="0.00" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                    </div>
+                                    <div>
+                                        <label for="settingWireCutPrice" class="block text-sm font-medium text-gray-700" data-lang-key="processWireCutPrice">Wire Cut / EDM (บาท / mm)</label>
+                                        <input type="number" id="settingWireCutPrice" placeholder="0.00" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                    </div>
+                                    <button id="saveProcessPricesBtn" class="w-full mt-2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-3 text-sm rounded-md shadow-lg" data-lang-key="saveProcessPriceBtn" data-settings-save data-settings-message-box="processPricesMessageBox">บันทึกราคา</button>
+                                    <div id="processPricesMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
+                                </div>
+                            </div>
+                            <div class="settings-zone-right">
+                                <aside class="settings-guide" data-settings-guide="processes">
+                                    <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
+                                    <ol class="settings-guide-list">
+                                    <li data-lang-key="settingsGuideProcessesStep1">กรอกราคาผิวเจียรและยิงทรายเป็นบาทต่อตารางนิ้ว</li>
+                                    <li data-lang-key="settingsGuideProcessesStep2">กรอกราคา Wire Cut / EDM เป็นบาทต่อมิลลิเมตร; ระบบอ้างอิงพื้นที่ผิวและความหนา Stock</li>
+                                    <li data-lang-key="settingsGuideProcessesStep3">กดบันทึก หรือใส่ศูนย์หากไม่ต้องการคิดกระบวนการนั้น</li>
+                                    </ol>
+                                </aside>
+                            </div>
                         </div>
-                        <div>
-                            <label for="settingWireCutPrice" class="block text-sm font-medium text-gray-700" data-lang-key="processWireCutPrice">Wire Cut / EDM (บาท / mm)</label>
-                            <input type="number" id="settingWireCutPrice" placeholder="0.00" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                        </div>
-                        <button id="saveProcessPricesBtn" class="w-full mt-2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-3 text-sm rounded-md shadow-lg" data-lang-key="saveProcessPriceBtn" data-settings-save data-settings-message-box="processPricesMessageBox">บันทึกราคา</button>
-                        <div id="processPricesMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
-                        <aside class="settings-guide" data-settings-guide="processes">
-                            <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
-                            <ol class="settings-guide-list">
-                            <li data-lang-key="settingsGuideProcessesStep1">กรอกราคาผิวเจียรและยิงทรายเป็นบาทต่อตารางนิ้ว</li>
-                            <li data-lang-key="settingsGuideProcessesStep2">กรอกราคา Wire Cut / EDM เป็นบาทต่อมิลลิเมตร; ระบบอ้างอิงพื้นที่ผิวและความหนา Stock</li>
-                            <li data-lang-key="settingsGuideProcessesStep3">กดบันทึก หรือใส่ศูนย์หากไม่ต้องการคิดกระบวนการนั้น</li>
-                            </ol>
-                        </aside>
                     </section>
                     <section id="settingsPanelMachining" class="settings-panel space-y-3" role="tabpanel" aria-labelledby="settingsNavMachining" data-settings-panel="machining" data-settings-track-dirty="true">
-                        <h2 class="text-lg font-semibold text-indigo-800 border-b border-indigo-200 pb-2" data-lang-key="machiningSettingsTitle">ตั้งค่าวิธีคำนวณ CNC</h2>
-                        <div>
-                            <span class="block text-sm font-medium text-gray-700" data-lang-key="machiningModeLabel">โหมดเริ่มต้น</span>
-                            <input id="machiningModeSelect" type="hidden" value="removal">
-                            <div id="machiningModeButtons" class="mt-1 grid grid-cols-2 gap-1 rounded-lg border border-indigo-200 bg-white/70 p-1" role="group" aria-label="Default CNC calculation mode" data-lang-key-aria-label="machiningDefaultModeAriaLabel">
-                                <button type="button" data-machining-mode="removal" class="rounded-md px-3 py-2 text-sm font-bold transition-colors" data-lang-key="machiningModeRemoval">ประเมินจากปริมาณที่ถูกตัดออก</button>
-                                <button type="button" data-machining-mode="hourly" class="rounded-md px-3 py-2 text-sm font-bold transition-colors" data-lang-key="machiningModeHourly">ประเมินชั่วโมงจาก Rough + Finish</button>
-                            </div>
-                        </div>
-                        <div class="grid grid-cols-2 gap-2">
+                        <div class="settings-panel-header">
                             <div>
-                                <label for="machiningHourlyRate" class="block text-xs font-medium text-gray-700" data-lang-key="machiningHourlyRateLabel">ค่าเครื่อง (บาท/ชั่วโมง)</label>
-                                <input type="number" id="machiningHourlyRate" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                            </div>
-                            <div>
-                                <label for="machiningExtraMinutes" class="block text-xs font-medium text-gray-700" data-lang-key="machiningExtraMinutesLabel">เวลาเผื่อ (นาที/ชิ้น)</label>
-                                <input type="number" id="machiningExtraMinutes" min="0" step="0.1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                <div class="settings-panel-kicker" data-lang-key="settingsNavGroupCalc">การคำนวณ CNC &amp; ราคาหลัก</div>
+                                <h2 class="text-lg font-semibold text-indigo-800" data-lang-key="machiningSettingsTitle">ตั้งค่าวิธีคำนวณ CNC</h2>
+                                <p class="settings-panel-subtitle" data-lang-key="settingsMachiningSubtitle">กำหนดโหมดเริ่มต้น ค่าเครื่อง เวลาเผื่อ ระดับเก็บผิว และพารามิเตอร์ Rough / Finish</p>
                             </div>
                         </div>
-                        <input id="machiningRateModeSelect" type="hidden" value="auto">
-                        <div>
-                            <span class="block text-xs font-medium text-gray-700" data-lang-key="machiningFinishLevelLabel">ระดับการเก็บผิว</span>
-                            <input id="machiningFinishLevelSelect" type="hidden" value="standard">
-                            <div id="machiningFinishLevelButtons" class="mt-1 grid grid-cols-3 gap-1 rounded-lg border border-indigo-200 bg-white/70 p-1" role="group" aria-label="Surface finishing level" data-lang-key-aria-label="machiningFinishLevelAriaLabel">
-                                <button type="button" data-machining-finish-level="light" class="rounded-md px-2 py-2 text-xs font-bold transition-colors" data-lang-key="machiningFinishLevelLight">เก็บผิวน้อย</button>
-                                <button type="button" data-machining-finish-level="standard" class="rounded-md px-2 py-2 text-xs font-bold transition-colors" data-lang-key="machiningFinishLevelStandard">มาตรฐาน</button>
-                                <button type="button" data-machining-finish-level="fine" class="rounded-md px-2 py-2 text-xs font-bold transition-colors" data-lang-key="machiningFinishLevelFine">เก็บผิวละเอียด</button>
+                        <div class="settings-two-zone is-balanced">
+                            <div class="settings-zone-left">
+                                <div class="settings-card space-y-3">
+                                    <div>
+                                        <span class="block text-sm font-medium text-gray-700" data-lang-key="machiningModeLabel">โหมดเริ่มต้น</span>
+                                        <input id="machiningModeSelect" type="hidden" value="removal">
+                                        <div id="machiningModeButtons" class="mt-1 grid grid-cols-2 gap-1 rounded-lg border border-indigo-200 bg-white/80 p-1" role="group" aria-label="Default CNC calculation mode" data-lang-key-aria-label="machiningDefaultModeAriaLabel">
+                                            <button type="button" data-machining-mode="removal" class="rounded-md px-3 py-2 text-sm font-bold transition-colors" data-lang-key="machiningModeRemoval">ประเมินจากปริมาณที่ถูกตัดออก</button>
+                                            <button type="button" data-machining-mode="hourly" class="rounded-md px-3 py-2 text-sm font-bold transition-colors" data-lang-key="machiningModeHourly">ประเมินชั่วโมงจาก Rough + Finish</button>
+                                        </div>
+                                    </div>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <div>
+                                            <label for="machiningHourlyRate" class="block text-xs font-medium text-gray-700" data-lang-key="machiningHourlyRateLabel">ค่าเครื่อง (บาท/ชั่วโมง)</label>
+                                            <input type="number" id="machiningHourlyRate" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                        </div>
+                                        <div>
+                                            <label for="machiningExtraMinutes" class="block text-xs font-medium text-gray-700" data-lang-key="machiningExtraMinutesLabel">เวลาเผื่อ (นาที/ชิ้น)</label>
+                                            <input type="number" id="machiningExtraMinutes" min="0" step="0.1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                        </div>
+                                    </div>
+                                    <input id="machiningRateModeSelect" type="hidden" value="auto">
+                                    <div>
+                                        <span class="block text-xs font-medium text-gray-700" data-lang-key="machiningFinishLevelLabel">ระดับการเก็บผิว</span>
+                                        <input id="machiningFinishLevelSelect" type="hidden" value="standard">
+                                        <div id="machiningFinishLevelButtons" class="mt-1 grid grid-cols-3 gap-1 rounded-lg border border-indigo-200 bg-white/80 p-1" role="group" aria-label="Surface finishing level" data-lang-key-aria-label="machiningFinishLevelAriaLabel">
+                                            <button type="button" data-machining-finish-level="light" class="rounded-md px-2 py-2 text-xs font-bold transition-colors" data-lang-key="machiningFinishLevelLight">เก็บผิวน้อย</button>
+                                            <button type="button" data-machining-finish-level="standard" class="rounded-md px-2 py-2 text-xs font-bold transition-colors" data-lang-key="machiningFinishLevelStandard">มาตรฐาน</button>
+                                            <button type="button" data-machining-finish-level="fine" class="rounded-md px-2 py-2 text-xs font-bold transition-colors" data-lang-key="machiningFinishLevelFine">เก็บผิวละเอียด</button>
+                                        </div>
+                                        <p class="mt-1 text-[11px] leading-snug text-indigo-700" data-lang-key="machiningFinishLevelHelp">ระบบคำนวณพื้นที่เก็บผิวจากพื้นที่ผิวจริงของ STEP โดยอัตโนมัติ; หากไม่มี STEP จะประมาณจาก Stock</p>
+                                    </div>
+                                    <div class="flex justify-end">
+                                        <button id="toggleMachiningAdvancedBtn" type="button" aria-expanded="false" aria-controls="machiningAdvancedFields" class="px-3 py-1.5 text-sm font-semibold text-indigo-700 bg-white border border-indigo-300 rounded-md hover:bg-indigo-100" data-lang-key="machiningAdvancedBtn">ปรับขั้นสูง</button>
+                                    </div>
+                                    <div id="machiningAdvancedFields" class="hidden rounded-md border border-indigo-200 bg-white/80 p-3">
+                                        <h3 class="text-xs font-bold text-indigo-800" data-lang-key="machiningRoughHeading">Rough</h3>
+                                        <div class="machining-advanced-grid mt-2">
+                                            <div>
+                                                <label for="machiningRoughFeedMmPerMin" class="block text-xs font-medium text-gray-700" data-lang-key="machiningRoughFeedLabel">Feed Rough (mm/min)</label>
+                                                <input type="number" id="machiningRoughFeedMmPerMin" min="0.01" step="1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                            </div>
+                                            <div>
+                                                <label for="machiningRoughToolDiameterMm" class="block text-xs font-medium text-gray-700" data-lang-key="machiningRoughToolDiameterLabel">Tool Ø Rough (mm)</label>
+                                                <input type="number" id="machiningRoughToolDiameterMm" min="0.01" step="0.1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                            </div>
+                                            <div>
+                                                <label for="machiningRoughStepdownMm" class="block text-xs font-medium text-gray-700" data-lang-key="machiningRoughStepdownLabel">Stepdown Rough (mm)</label>
+                                                <input type="number" id="machiningRoughStepdownMm" min="0.01" step="0.1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                            </div>
+                                            <div>
+                                                <label for="machiningRoughStepoverPct" class="block text-xs font-medium text-gray-700" data-lang-key="machiningRoughStepoverLabel">Stepover Rough (% Tool Ø)</label>
+                                                <input type="number" id="machiningRoughStepoverPct" min="0.01" max="100" step="0.1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                            </div>
+                                            <div>
+                                                <label for="machiningRoughEfficiencyPct" class="block text-xs font-medium text-gray-700" data-lang-key="machiningRoughEfficiencyLabel">Efficiency Rough (%)</label>
+                                                <input type="number" id="machiningRoughEfficiencyPct" min="0.01" max="100" step="0.1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                            </div>
+                                        </div>
+                                        <h3 class="mt-3 border-t border-indigo-100 pt-3 text-xs font-bold text-indigo-800" data-lang-key="machiningFinishHeading">Finish</h3>
+                                        <div class="machining-advanced-grid mt-2">
+                                            <div>
+                                                <label for="machiningFinishFeedMmPerMin" class="block text-xs font-medium text-gray-700" data-lang-key="machiningFinishFeedLabel">Feed Finish (mm/min)</label>
+                                                <input type="number" id="machiningFinishFeedMmPerMin" min="0.01" step="1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                            </div>
+                                            <div>
+                                                <label for="machiningFinishToolDiameterMm" class="block text-xs font-medium text-gray-700" data-lang-key="machiningFinishToolDiameterLabel">Tool Ø Finish (mm)</label>
+                                                <input type="number" id="machiningFinishToolDiameterMm" min="0.01" step="0.1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                            </div>
+                                            <div>
+                                                <label for="machiningFinishStepoverPct" class="block text-xs font-medium text-gray-700" data-lang-key="machiningFinishStepoverLabel">Stepover Finish (% Tool Ø)</label>
+                                                <input type="number" id="machiningFinishStepoverPct" min="0.01" max="100" step="0.1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                            </div>
+                                            <div>
+                                                <label for="machiningFinishEfficiencyPct" class="block text-xs font-medium text-gray-700" data-lang-key="machiningFinishEfficiencyLabel">Efficiency Finish (%)</label>
+                                                <input type="number" id="machiningFinishEfficiencyPct" min="0.01" max="100" step="0.1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                            </div>
+                                        </div>
+                                        <p class="mt-2 text-[10px] leading-snug text-gray-500" data-lang-key="machiningAdvancedHelp">Rough ใช้ Feed × Tool Ø × Stepover × Stepdown × Efficiency; Finish ใช้ Feed × Tool Ø × Stepover × Efficiency</p>
+                                    </div>
+                                    <button id="saveMachiningSettingsBtn" class="w-full mt-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-1.5 px-3 text-sm rounded-md shadow-lg" data-lang-key="saveMachiningSettingsBtn" data-settings-save data-settings-message-box="machiningSettingsMessageBox">บันทึกวิธีคำนวณ CNC</button>
+                                    <div id="machiningSettingsMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
+                                </div>
                             </div>
-                            <p class="mt-1 text-[11px] leading-snug text-indigo-700" data-lang-key="machiningFinishLevelHelp">ระบบคำนวณพื้นที่เก็บผิวจากพื้นที่ผิวจริงของ STEP โดยอัตโนมัติ; หากไม่มี STEP จะประมาณจาก Stock</p>
-                        </div>
-                        <div class="flex justify-end">
-                            <button id="toggleMachiningAdvancedBtn" type="button" aria-expanded="false" aria-controls="machiningAdvancedFields" class="px-3 py-1.5 text-sm font-semibold text-indigo-700 bg-white border border-indigo-300 rounded-md hover:bg-indigo-100" data-lang-key="machiningAdvancedBtn">ปรับขั้นสูง</button>
-                        </div>
-                        <div id="machiningAdvancedFields" class="hidden rounded-md border border-indigo-200 bg-white/70 p-3">
-                            <h3 class="text-xs font-bold text-indigo-800" data-lang-key="machiningRoughHeading">Rough</h3>
-                            <div class="machining-advanced-grid mt-2">
-                                <div>
-                                    <label for="machiningRoughFeedMmPerMin" class="block text-xs font-medium text-gray-700" data-lang-key="machiningRoughFeedLabel">Feed Rough (mm/min)</label>
-                                    <input type="number" id="machiningRoughFeedMmPerMin" min="0.01" step="1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                                </div>
-                                <div>
-                                    <label for="machiningRoughToolDiameterMm" class="block text-xs font-medium text-gray-700" data-lang-key="machiningRoughToolDiameterLabel">Tool Ø Rough (mm)</label>
-                                    <input type="number" id="machiningRoughToolDiameterMm" min="0.01" step="0.1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                                </div>
-                                <div>
-                                    <label for="machiningRoughStepdownMm" class="block text-xs font-medium text-gray-700" data-lang-key="machiningRoughStepdownLabel">Stepdown Rough (mm)</label>
-                                    <input type="number" id="machiningRoughStepdownMm" min="0.01" step="0.1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                                </div>
-                                <div>
-                                    <label for="machiningRoughStepoverPct" class="block text-xs font-medium text-gray-700" data-lang-key="machiningRoughStepoverLabel">Stepover Rough (% Tool Ø)</label>
-                                    <input type="number" id="machiningRoughStepoverPct" min="0.01" max="100" step="0.1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                                </div>
-                                <div>
-                                    <label for="machiningRoughEfficiencyPct" class="block text-xs font-medium text-gray-700" data-lang-key="machiningRoughEfficiencyLabel">Efficiency Rough (%)</label>
-                                    <input type="number" id="machiningRoughEfficiencyPct" min="0.01" max="100" step="0.1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                                </div>
+                            <div class="settings-zone-right">
+                                <div class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs leading-relaxed text-blue-800" data-lang-key="machiningSettingsHelp">เวลา CNC แยกเป็น Rough + Finish + เวลาเผื่อ และคูณค่าเครื่องเฉพาะโหมดคิดตามชั่วโมง; Setup Cost แยกและเพิ่มเองเท่านั้น</div>
+                                <aside class="settings-guide" data-settings-guide="machining">
+                                    <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
+                                    <ol class="settings-guide-list">
+                                    <li data-lang-key="settingsGuideMachiningStep1">เลือกโหมดเริ่มต้น แล้วกำหนดค่าเครื่องต่อชั่วโมงและเวลาเผื่อต่อชิ้น</li>
+                                    <li data-lang-key="settingsGuideMachiningStep2">เลือกระดับเก็บผิว; ปรับขั้นสูงใช้กำหนด Feed, Tool Diameter, Stepdown, Stepover และ Efficiency</li>
+                                    <li data-lang-key="settingsGuideMachiningStep3">กดบันทึก; ระบบปรับความเร็วตามกลุ่มวัสดุ ส่วน Setup Cost คิดแยก</li>
+                                    </ol>
+                                </aside>
                             </div>
-                            <h3 class="mt-3 border-t border-indigo-100 pt-3 text-xs font-bold text-indigo-800" data-lang-key="machiningFinishHeading">Finish</h3>
-                            <div class="machining-advanced-grid mt-2">
-                                <div>
-                                    <label for="machiningFinishFeedMmPerMin" class="block text-xs font-medium text-gray-700" data-lang-key="machiningFinishFeedLabel">Feed Finish (mm/min)</label>
-                                    <input type="number" id="machiningFinishFeedMmPerMin" min="0.01" step="1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                                </div>
-                                <div>
-                                    <label for="machiningFinishToolDiameterMm" class="block text-xs font-medium text-gray-700" data-lang-key="machiningFinishToolDiameterLabel">Tool Ø Finish (mm)</label>
-                                    <input type="number" id="machiningFinishToolDiameterMm" min="0.01" step="0.1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                                </div>
-                                <div>
-                                    <label for="machiningFinishStepoverPct" class="block text-xs font-medium text-gray-700" data-lang-key="machiningFinishStepoverLabel">Stepover Finish (% Tool Ø)</label>
-                                    <input type="number" id="machiningFinishStepoverPct" min="0.01" max="100" step="0.1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                                </div>
-                                <div>
-                                    <label for="machiningFinishEfficiencyPct" class="block text-xs font-medium text-gray-700" data-lang-key="machiningFinishEfficiencyLabel">Efficiency Finish (%)</label>
-                                    <input type="number" id="machiningFinishEfficiencyPct" min="0.01" max="100" step="0.1" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                                </div>
-                            </div>
-                            <p class="mt-2 text-[10px] leading-snug text-gray-500" data-lang-key="machiningAdvancedHelp">Rough ใช้ Feed × Tool Ø × Stepover × Stepdown × Efficiency; Finish ใช้ Feed × Tool Ø × Stepover × Efficiency</p>
                         </div>
-                        <p class="text-[11px] leading-snug text-indigo-700" data-lang-key="machiningSettingsHelp">เวลา CNC แยกเป็น Rough + Finish + เวลาเผื่อ และคูณค่าเครื่องเฉพาะโหมดคิดตามชั่วโมง; Setup Cost แยกและเพิ่มเองเท่านั้น</p>
-                        <button id="saveMachiningSettingsBtn" class="w-full mt-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-1.5 px-3 text-sm rounded-md shadow-lg" data-lang-key="saveMachiningSettingsBtn" data-settings-save data-settings-message-box="machiningSettingsMessageBox">บันทึกวิธีคำนวณ CNC</button>
-                        <div id="machiningSettingsMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
-                        <aside class="settings-guide" data-settings-guide="machining">
-                            <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
-                            <ol class="settings-guide-list">
-                            <li data-lang-key="settingsGuideMachiningStep1">เลือกโหมดเริ่มต้น แล้วกำหนดค่าเครื่องต่อชั่วโมงและเวลาเผื่อต่อชิ้น</li>
-                            <li data-lang-key="settingsGuideMachiningStep2">เลือกระดับเก็บผิว; ปรับขั้นสูงใช้กำหนด Feed, Tool Diameter, Stepdown, Stepover และ Efficiency</li>
-                            <li data-lang-key="settingsGuideMachiningStep3">กดบันทึก; ระบบปรับความเร็วตามกลุ่มวัสดุ ส่วน Setup Cost คิดแยก</li>
-                            </ol>
-                        </aside>
                     </section>
                     <section id="settingsPanelStarting" class="settings-panel space-y-3" role="tabpanel" aria-labelledby="settingsNavStarting" data-settings-panel="starting" data-settings-track-dirty="true" hidden>
-                        <h2 class="text-lg font-semibold text-gray-700 border-b pb-2" data-lang-key="setStartPriceTitle">ตั้งราคาเริ่มต้น (บาท)</h2>
-                        <div>
-                            <label for="settingStartMaterialCost" class="block text-sm font-medium text-gray-700" data-lang-key="startPriceMaterial">Material Cost ขั้นต่ำ — ใช้เมื่อกด Mat./ชิ้น</label>
-                            <input type="number" id="settingStartMaterialCost" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                            <p class="mt-1 text-[11px] leading-snug text-gray-500" data-lang-key="startPriceMaterialHelp">ระบบคำนวณค่าวัสดุจริงก่อน และใช้ค่านี้เมื่อผู้ใช้เลือกเพิ่มราคาขั้นต่ำเท่านั้น</p>
+                        <div class="settings-panel-header">
+                            <div>
+                                <div class="settings-panel-kicker" data-lang-key="settingsNavGroupCalc">การคำนวณ CNC &amp; ราคาหลัก</div>
+                                <h2 class="text-lg font-semibold text-gray-700" data-lang-key="setStartPriceTitle">ตั้งราคาเริ่มต้น (บาท)</h2>
+                                <p class="settings-panel-subtitle" data-lang-key="settingsStartingSubtitle">กำหนดค่าขั้นต่ำของ Material, Coating, CNC และ Setup Cost ต่อ Part</p>
+                            </div>
                         </div>
-                        <div>
-                            <label for="settingStartCoatingCost" class="block text-sm font-medium text-gray-700" data-lang-key="startPriceCoating">Starting price Coating/Hardness</label>
-                            <input type="number" id="settingStartCoatingCost" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                        <div class="settings-two-zone is-balanced">
+                            <div class="settings-zone-left">
+                                <div class="settings-card space-y-3">
+                                    <div>
+                                        <label for="settingStartMaterialCost" class="block text-sm font-medium text-gray-700" data-lang-key="startPriceMaterial">Material Cost ขั้นต่ำ — ใช้เมื่อกด Mat./ชิ้น</label>
+                                        <input type="number" id="settingStartMaterialCost" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                        <p class="mt-1 text-[11px] leading-snug text-gray-500" data-lang-key="startPriceMaterialHelp">ระบบคำนวณค่าวัสดุจริงก่อน และใช้ค่านี้เมื่อผู้ใช้เลือกเพิ่มราคาขั้นต่ำเท่านั้น</p>
+                                    </div>
+                                    <div>
+                                        <label for="settingStartCoatingCost" class="block text-sm font-medium text-gray-700" data-lang-key="startPriceCoating">Starting price Coating/Hardness</label>
+                                        <input type="number" id="settingStartCoatingCost" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                    </div>
+                                    <div>
+                                        <label for="settingStartCncCost" class="block text-sm font-medium text-gray-700" data-lang-key="startPriceCnc">CNC ขั้นต่ำ — ใช้อัตโนมัติในสูตร CNC</label>
+                                        <input type="number" id="settingStartCncCost" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                        <p class="mt-1 text-[11px] leading-snug text-gray-500" data-lang-key="startPriceCncHelp">เป็นราคาฐานขั้นต่ำของ CNC ก่อนใช้ส่วนลดตามสูตร</p>
+                                    </div>
+                                    <div>
+                                        <label for="startingPriceCncSetup" class="block text-sm font-medium text-gray-700" data-lang-key="startingPriceCncSetupLabel">Setup Cost ต่อ Part — เพิ่มเมื่อกด Add Setup Cost และกระจายตาม QTY</label>
+                                        <input type="number" id="startingPriceCncSetup" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
+                                        <p class="mt-1 text-[11px] leading-snug text-gray-500" data-lang-key="startingPriceCncSetupHelp">ยังไม่รวมในราคาเริ่มต้น ระบบจะหาร Setup Cost ด้วยจำนวนของ Part หลังผู้ใช้เลือกเพิ่ม</p>
+                                    </div>
+                                    <button id="saveStartPricesBtn" class="w-full mt-2 bg-orange-500 hover:bg-orange-600 text-white font-bold py-1.5 px-3 text-sm rounded-md shadow-lg" data-lang-key="saveStartPriceBtn" data-settings-save data-settings-message-box="startPriceMessageBox">
+                                        บันทึกราคาเริ่มต้น
+                                    </button>
+                                    <div id="startPriceMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
+                                </div>
+                            </div>
+                            <div class="settings-zone-right">
+                                <aside class="settings-guide" data-settings-guide="starting">
+                                    <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
+                                    <ol class="settings-guide-list">
+                                    <li data-lang-key="settingsGuideStartingStep1">กำหนดค่าเริ่มต้นของ Material, Coating, CNC และ Setup Cost</li>
+                                    <li data-lang-key="settingsGuideStartingStep2">CNC ขั้นต่ำใช้ในสูตรอัตโนมัติ ส่วน Material, Coating และ Setup Cost ใช้เมื่อผู้ใช้กดเพิ่ม</li>
+                                    <li data-lang-key="settingsGuideStartingStep3">Setup Cost เป็นราคาต่อ Part และระบบกระจายตามจำนวน จากนั้นกดบันทึก</li>
+                                    </ol>
+                                </aside>
+                            </div>
                         </div>
-                        <div>
-                            <label for="settingStartCncCost" class="block text-sm font-medium text-gray-700" data-lang-key="startPriceCnc">CNC ขั้นต่ำ — ใช้อัตโนมัติในสูตร CNC</label>
-                            <input type="number" id="settingStartCncCost" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                            <p class="mt-1 text-[11px] leading-snug text-gray-500" data-lang-key="startPriceCncHelp">เป็นราคาฐานขั้นต่ำของ CNC ก่อนใช้ส่วนลดตามสูตร</p>
-                        </div>
-                        <div>
-                            <label for="startingPriceCncSetup" class="block text-sm font-medium text-gray-700" data-lang-key="startingPriceCncSetupLabel">Setup Cost ต่อ Part — เพิ่มเมื่อกด Add Setup Cost และกระจายตาม QTY</label>
-                            <input type="number" id="startingPriceCncSetup" min="0" step="0.01" class="mt-1 block w-full px-2 py-1 text-sm border border-gray-300 rounded-md shadow-sm">
-                            <p class="mt-1 text-[11px] leading-snug text-gray-500" data-lang-key="startingPriceCncSetupHelp">ยังไม่รวมในราคาเริ่มต้น ระบบจะหาร Setup Cost ด้วยจำนวนของ Part หลังผู้ใช้เลือกเพิ่ม</p>
-                        </div>
-                        <button id="saveStartPricesBtn" class="w-full mt-2 bg-orange-500 hover:bg-orange-600 text-white font-bold py-1.5 px-3 text-sm rounded-md shadow-lg" data-lang-key="saveStartPriceBtn" data-settings-save data-settings-message-box="startPriceMessageBox">
-                            บันทึกราคาเริ่มต้น
-                        </button>
-                        <div id="startPriceMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
-                        <aside class="settings-guide" data-settings-guide="starting">
-                            <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
-                            <ol class="settings-guide-list">
-                            <li data-lang-key="settingsGuideStartingStep1">กำหนดค่าเริ่มต้นของ Material, Coating, CNC และ Setup Cost</li>
-                            <li data-lang-key="settingsGuideStartingStep2">CNC ขั้นต่ำใช้ในสูตรอัตโนมัติ ส่วน Material, Coating และ Setup Cost ใช้เมื่อผู้ใช้กดเพิ่ม</li>
-                            <li data-lang-key="settingsGuideStartingStep3">Setup Cost เป็นราคาต่อ Part และระบบกระจายตามจำนวน จากนั้นกดบันทึก</li>
-                            </ol>
-                        </aside>
                     </section>
                     </div>
                     <section id="settingsPanelBackup" class="settings-panel space-y-3" role="tabpanel" aria-labelledby="settingsNavBackup" data-settings-panel="backup" hidden>
-                         <h2 class="text-lg font-semibold text-gray-700 border-b pb-2" data-lang-key="backupRestoreTitle">สำรอง / กู้คืนข้อมูล</h2>
-                         <div class="flex flex-col space-y-2 mt-2">
-                             <button id="backupBtn" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-1.5 px-3 text-sm rounded-md shadow-lg" data-lang-key="backupBtn">Backup Settings</button>
-                             <button id="restoreBtn" class="bg-green-500 hover:bg-green-600 text-white font-bold py-1.5 px-3 text-sm rounded-md shadow-lg" data-lang-key="restoreBtn">Restore Settings</button>
-                             <input type="file" id="restoreFile" class="hidden" accept=".json">
+                        <div class="settings-panel-header">
+                            <div>
+                                <div class="settings-panel-kicker" data-lang-key="settingsNavGroupSys">ระบบ &amp; การเชื่อมต่อ</div>
+                                <h2 class="text-lg font-semibold text-gray-700" data-lang-key="backupRestoreTitle">สำรอง / กู้คืนข้อมูล</h2>
+                                <p class="settings-panel-subtitle" data-lang-key="settingsBackupSubtitle">ส่งออกและนำเข้าการตั้งค่ามาตรฐานของโรงงานเป็นไฟล์ JSON</p>
+                            </div>
                         </div>
-                        <div id="backupRestoreMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
-                        <aside class="settings-guide" data-settings-guide="backup">
-                            <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
-                            <ol class="settings-guide-list">
-                                <li data-lang-key="settingsGuideBackupStep1">กด Backup Settings เพื่อดาวน์โหลดข้อมูลวัสดุ ราคา Coating กระบวนการ ราคาเริ่มต้น และ CNC</li>
-                                <li data-lang-key="settingsGuideBackupStep2">สำรองค่าปัจจุบันก่อน Restore เพราะการกู้คืนจะแทนที่ค่าทันที</li>
-                                <li data-lang-key="settingsGuideBackupStep3">Backup ไม่รวม API Key, License, ตำแหน่ง Excel และคลังราคา Part</li>
-                            </ol>
-                        </aside>
+                        <div class="settings-two-zone is-balanced">
+                            <div class="settings-zone-left">
+                                <div class="settings-card space-y-3">
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                        <button id="backupBtn" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-3 text-sm rounded-md shadow" data-lang-key="backupBtn">Backup Settings</button>
+                                        <button id="restoreBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3 text-sm rounded-md shadow" data-lang-key="restoreBtn">Restore Settings</button>
+                                    </div>
+                                    <input type="file" id="restoreFile" class="hidden" accept=".json">
+                                    <div id="backupRestoreMessageBox" class="mt-2 p-2 text-sm rounded-md hidden"></div>
+                                </div>
+                            </div>
+                            <div class="settings-zone-right">
+                                <aside class="settings-guide" data-settings-guide="backup">
+                                    <h3 class="settings-guide-title"><span aria-hidden="true">💡</span><span data-lang-key="settingsGuideTitle">วิธีตั้งค่า</span></h3>
+                                    <ol class="settings-guide-list">
+                                        <li data-lang-key="settingsGuideBackupStep1">กด Backup Settings เพื่อดาวน์โหลดข้อมูลวัสดุ ราคา Coating กระบวนการ ราคาเริ่มต้น และ CNC</li>
+                                        <li data-lang-key="settingsGuideBackupStep2">สำรองค่าปัจจุบันก่อน Restore เพราะการกู้คืนจะแทนที่ค่าทันที</li>
+                                        <li data-lang-key="settingsGuideBackupStep3">Backup ไม่รวม API Key, License, ตำแหน่ง Excel และคลังราคา Part</li>
+                                    </ol>
+                                </aside>
+                            </div>
+                        </div>
                     </section>
                     
                 </div>
@@ -2497,10 +3057,12 @@
 
     <!-- Settings Modal (tabbed) -->
     <div id="apiConfigModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center hidden modal-overlay">
-        <div class="relative mx-auto p-5 border shadow-lg rounded-md bg-white modal-container" style="width: min(1000px, 95vw);">
-            <div class="mt-1">
-                <h3 class="text-lg leading-6 font-medium text-gray-900" data-lang-key="apiSettingsModalTitle">🔌 ตั้งค่า AI</h3>
-                <p class="text-xs text-gray-500" data-lang-key="apiSettingsModalDesc">ใส่ API Key ของตัวเอง (Gemini / OpenRouter / OpenAI) — จะมีค่าใช้จ่าย Token ตามผู้ให้บริการ</p>
+        <div class="relative mx-auto p-6 border border-slate-200 shadow-2xl rounded-xl bg-white modal-container" style="width: min(1000px, 95vw); max-height: 92vh; overflow-y: auto;">
+            <div>
+                <div class="pb-3 mb-3 border-b border-slate-200">
+                    <h3 class="text-lg leading-6 font-extrabold text-slate-900" data-lang-key="apiSettingsModalTitle">🔌 ตั้งค่า AI</h3>
+                    <p class="mt-1 text-xs text-slate-500" data-lang-key="apiSettingsModalDesc">ใส่ API Key ของตัวเอง (Gemini / OpenRouter / OpenAI) — จะมีค่าใช้จ่าย Token ตามผู้ให้บริการ</p>
+                </div>
 
                 <!-- V5.10: AI Mode toggle (hidden by default — only shown when company offers shared AI as paid add-on) -->
                 <div id="aiModePanel" class="mt-3 p-3 rounded-lg border border-blue-200 bg-gradient-to-r from-blue-50 to-purple-50" style="display:none;">
@@ -2659,10 +3221,10 @@
                 </div>
                 <!-- /aiOwnKeySection -->
 
-                <div class="mt-4 flex items-center gap-2">
-                    <button id="saveApiConfigBtn" class="px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-md shadow">บันทึก</button>
-                    <button id="closeApiConfigBtn" class="px-4 py-2 bg-gray-500 text-white text-sm font-semibold rounded-md">ปิด</button>
-                    <span id="apiConfigStatus" class="text-xs text-gray-500"></span>
+                <div class="mt-4 pt-3 border-t border-slate-200 flex items-center gap-2 flex-wrap">
+                    <button id="saveApiConfigBtn" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-md shadow">บันทึก</button>
+                    <button id="closeApiConfigBtn" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 text-sm font-semibold rounded-md border border-slate-300">ปิด</button>
+                    <span id="apiConfigStatus" class="text-xs text-slate-600 font-medium"></span>
                 </div>
             </div>
         </div>
@@ -2670,31 +3232,31 @@
 
     <!-- V5.5: Custom Input Modal (replaces window.prompt() which Electron blocks) -->
     <div id="customInputModal" class="fixed inset-0 z-50 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full items-center justify-center hidden modal-overlay" style="display:none;">
-        <div class="relative mx-auto p-5 border w-11/12 md:w-96 shadow-lg rounded-md bg-white modal-container mt-32">
-            <div id="customInputModalMessage" class="text-sm font-medium text-gray-800 mb-3"></div>
-            <input id="customInputModalField" type="text" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm" />
+        <div class="relative mx-auto p-5 border border-slate-200 w-11/12 md:w-96 shadow-2xl rounded-xl bg-white modal-container mt-32">
+            <div id="customInputModalMessage" class="text-sm font-bold text-slate-800 mb-3"></div>
+            <input id="customInputModalField" type="text" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm" />
             <div class="flex justify-end gap-2 mt-4">
-                <button id="customInputModalCancel" type="button" class="px-4 py-1.5 text-sm bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold rounded">ยกเลิก</button>
-                <button id="customInputModalOk" type="button" class="px-4 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white font-bold rounded">ตกลง</button>
+                <button id="customInputModalCancel" type="button" class="px-4 py-1.5 text-sm bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-md">ยกเลิก</button>
+                <button id="customInputModalOk" type="button" class="px-4 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-md">ตกลง</button>
             </div>
         </div>
     </div>
 
     <!-- Gemini Modal -->
     <div id="geminiModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center hidden modal-overlay">
-        <div class="relative mx-auto p-5 border w-11/12 md:w-1/2 shadow-lg rounded-md bg-white modal-container">
-            <div class="mt-3 text-center">
-                <h3 class="text-lg leading-6 font-medium text-gray-900" id="geminiModalTitle" data-lang-key="materialInfoTitle">ข้อมูลวัสดุ</h3>
-                <div class="mt-2 px-7 py-3">
-                    <div id="geminiModalContent" class="text-sm text-gray-500 text-left whitespace-pre-wrap">
+        <div class="relative mx-auto p-6 border border-slate-200 w-11/12 md:w-1/2 shadow-2xl rounded-xl bg-white modal-container">
+            <div class="text-center">
+                <h3 class="text-lg leading-6 font-extrabold text-slate-900 pb-3 border-b border-slate-200" id="geminiModalTitle" data-lang-key="materialInfoTitle">ข้อมูลวัสดุ</h3>
+                <div class="mt-3 px-4 py-3">
+                    <div id="geminiModalContent" class="text-sm text-slate-700 text-left whitespace-pre-wrap leading-relaxed">
                         <!-- Loading Spinner -->
                         <div id="geminiLoading" class="flex justify-center items-center">
                             <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-500"></div>
                         </div>
                     </div>
                 </div>
-                <div class="items-center px-4 py-3">
-                    <button id="closeGeminiModal" class="px-4 py-2 bg-gray-500 text-white text-base font-medium rounded-md w-full shadow-sm hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300" data-lang-key="closeBtn">
+                <div class="items-center px-4 pt-3 border-t border-slate-200">
+                    <button id="closeGeminiModal" class="px-4 py-2 bg-slate-700 text-white text-sm font-bold rounded-lg w-full shadow-sm hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400" data-lang-key="closeBtn">
                         ปิด
                     </button>
                 </div>
@@ -3308,7 +3870,24 @@
                 apiSettingsDesc: "เชื่อมต่อ Gemini และ OpenRouter (Fallback) สำหรับวิเคราะห์แบบ PDF/JPG",
                 apiSettingsBtn: "⚙️ ตั้งค่า API",
                 apiSettingsModalTitle: "🔌 ตั้งค่า API",
-                apiSettingsModalDesc: "AI Providers — Gemini (หลัก) + OpenRouter (สำรองอัตโนมัติ)"
+                apiSettingsModalDesc: "AI Providers — Gemini (หลัก) + OpenRouter (สำรองอัตโนมัติ)",
+                uiThemeDualToneLabel: "Dual-Tone",
+                uiThemeLightLabel: "Light",
+                uiThemeToggleTitleDualTone: "ธีมปัจจุบัน: Industrial Dual-Tone (คลิกเพื่อสลับเป็น Modern Precision Light)",
+                uiThemeToggleTitleLight: "ธีมปัจจุบัน: Modern Precision Light (คลิกเพื่อสลับเป็น Industrial Dual-Tone)",
+                settingsNavGroupCalc: "การคำนวณ CNC & ราคาหลัก",
+                settingsNavGroupDb: "ฐานข้อมูลวัสดุ & ราคา",
+                settingsNavGroupSys: "ระบบ & การเชื่อมต่อ",
+                settingsMachiningSubtitle: "กำหนดโหมดเริ่มต้น ค่าเครื่อง เวลาเผื่อ ระดับเก็บผิว และพารามิเตอร์ Rough / Finish",
+                settingsProcessSubtitle: "กำหนดตัวคูณความยากในการกัด 5 ระดับ และตรวจสอบวัสดุที่ผูกกับแต่ละกลุ่ม",
+                settingsProcessesSubtitle: "กำหนดอัตราค่าบริการผิวเจียร ผิวยิงทราย และ Wire Cut / EDM",
+                settingsStartingSubtitle: "กำหนดค่าขั้นต่ำของ Material, Coating, CNC และ Setup Cost ต่อ Part",
+                settingsCuttingGroupsSubtitle: "จัดการกลุ่มการกัดและราคา Process สำหรับนำไปผูกกับวัสดุ",
+                settingsMaterialsSubtitle: "แก้ไขหรือเพิ่มวัสดุใหม่ทางซ้าย และคลิกแถวในตารางขวาเพื่อโหลดข้อมูลทันที",
+                settingsCoatingSubtitle: "จัดการรายการชุบผิว/ชุบแข็ง และกำหนดราคาต่อตารางนิ้วหรือกิโลกรัม",
+                settingsExcelSubtitle: "กำหนดสมุดงาน Excel ปลายทางสำหรับบันทึกผลจากหน้าหลัก PDF/JPG และ Multi-Assembly",
+                settingsBackupSubtitle: "ส่งออกและนำเข้าการตั้งค่ามาตรฐานของโรงงานเป็นไฟล์ JSON",
+                settingsApiSubtitle: "จัดการผู้ให้บริการ AI (Gemini / OpenRouter / OpenAI) และ API Key ของคุณเอง (BYOK)"
             },
             en: {
                 mainTab: "Main",
@@ -3764,7 +4343,24 @@
                 apiSettingsDesc: "Connect Gemini and OpenRouter (Fallback) for PDF/JPG analysis",
                 apiSettingsBtn: "⚙️ API Settings",
                 apiSettingsModalTitle: "🔌 API Settings",
-                apiSettingsModalDesc: "AI Providers — Gemini (primary) + OpenRouter (auto-fallback)"
+                apiSettingsModalDesc: "AI Providers — Gemini (primary) + OpenRouter (auto-fallback)",
+                uiThemeDualToneLabel: "Dual-Tone",
+                uiThemeLightLabel: "Light",
+                uiThemeToggleTitleDualTone: "Current theme: Industrial Dual-Tone (click to switch to Modern Precision Light)",
+                uiThemeToggleTitleLight: "Current theme: Modern Precision Light (click to switch to Industrial Dual-Tone)",
+                settingsNavGroupCalc: "CNC & Core Pricing",
+                settingsNavGroupDb: "Materials & Pricing DB",
+                settingsNavGroupSys: "System & Connections",
+                settingsMachiningSubtitle: "Set default mode, machine rate, allowance time, finishing level, and Rough / Finish parameters",
+                settingsProcessSubtitle: "Configure 5 machining difficulty multipliers and inspect assigned materials",
+                settingsProcessesSubtitle: "Set grinding, sandblasting, and Wire Cut / EDM service rates",
+                settingsStartingSubtitle: "Set minimum Material, Coating, CNC, and Setup Cost per part",
+                settingsCuttingGroupsSubtitle: "Manage cutting groups and Process prices assigned to materials",
+                settingsMaterialsSubtitle: "Edit or add materials on the left and click any row on the right to load immediately",
+                settingsCoatingSubtitle: "Manage coating/hardening items and pricing per square inch or kilogram",
+                settingsExcelSubtitle: "Set the destination Excel workbook for Main, PDF/JPG, and Multi-Assembly exports",
+                settingsBackupSubtitle: "Export and import shop-floor default settings as a JSON file",
+                settingsApiSubtitle: "Manage AI providers (Gemini / OpenRouter / OpenAI) and your own API keys (BYOK)"
             }
         };
 
@@ -8968,7 +9564,81 @@
             }
             syncMachiningRateControls();
             renderMachiningEstimateAudit();
+            if (typeof syncUiThemeControl === 'function') syncUiThemeControl();
         }
+
+        // --- Live UI Theme System (Default = 'dual-tone') ---
+        function getUiTheme() {
+            try {
+                const stored = localStorage.getItem('cnc_ui_theme');
+                if (stored === 'light' || stored === 'dual-tone') return stored;
+            } catch (_) {}
+            const current = document.documentElement.dataset.uiTheme;
+            return (current === 'light' || current === 'dual-tone') ? current : 'dual-tone';
+        }
+
+        function broadcastUiThemeToFrames(theme) {
+            document.querySelectorAll('#aeyPage iframe, #assemblyFilePage iframe, #partLibraryFrame').forEach(frame => {
+                try {
+                    if (frame.contentDocument && frame.contentDocument.documentElement) {
+                        frame.contentDocument.documentElement.dataset.uiTheme = theme;
+                    }
+                } catch (_) {}
+                try {
+                    if (frame.contentWindow) {
+                        frame.contentWindow.postMessage({ type: 'cnc-costify-theme', theme }, window.location.origin);
+                    }
+                } catch (_) {}
+            });
+        }
+
+        function syncUiThemeControl() {
+            const theme = getUiTheme();
+            const btn = document.getElementById('uiThemeToggle');
+            const labelEl = document.getElementById('uiThemeToggleText');
+            const dict = (translations && translations[currentLang]) || translations.th;
+            const isDual = theme === 'dual-tone';
+            if (labelEl) {
+                const key = isDual ? 'uiThemeDualToneLabel' : 'uiThemeLightLabel';
+                labelEl.setAttribute('data-lang-key', key);
+                if (dict && dict[key]) labelEl.textContent = dict[key];
+            }
+            if (btn) {
+                btn.setAttribute('aria-pressed', String(isDual));
+                btn.dataset.uiTheme = theme;
+                const titleKey = isDual ? 'uiThemeToggleTitleDualTone' : 'uiThemeToggleTitleLight';
+                if (dict && dict[titleKey]) btn.title = dict[titleKey];
+            }
+        }
+
+        function setUiTheme(theme, { persist = true } = {}) {
+            const next = theme === 'light' ? 'light' : 'dual-tone';
+            document.documentElement.dataset.uiTheme = next;
+            if (persist) {
+                try { localStorage.setItem('cnc_ui_theme', next); } catch (_) {}
+            }
+            syncUiThemeControl();
+            broadcastUiThemeToFrames(next);
+            return next;
+        }
+
+        document.getElementById('uiThemeToggle')?.addEventListener('click', () => {
+            const next = getUiTheme() === 'dual-tone' ? 'light' : 'dual-tone';
+            setUiTheme(next);
+        });
+
+        document.querySelectorAll('#aeyPage iframe, #assemblyFilePage iframe, #partLibraryFrame').forEach(frame => {
+            frame.addEventListener('load', () => {
+                broadcastUiThemeToFrames(getUiTheme());
+            });
+        });
+
+        window.addEventListener('storage', event => {
+            if (event && event.key === 'cnc_ui_theme' && (event.newValue === 'light' || event.newValue === 'dual-tone')) {
+                setUiTheme(event.newValue, { persist: false });
+            }
+        });
+        syncUiThemeControl();
 
         langThBtn.addEventListener('click', () => setLanguage('th'));
         langEnBtn.addEventListener('click', () => setLanguage('en'));

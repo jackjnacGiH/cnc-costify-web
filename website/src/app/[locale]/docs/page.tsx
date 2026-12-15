@@ -63,16 +63,16 @@ export default async function DocsPage({ params }: Props) {
           <div className="mt-8 overflow-hidden rounded-3xl border border-white/70 bg-white/70 p-2 shadow-2xl shadow-blue-900/15 backdrop-blur">
             <p className="mb-4"><a href="/downloads/CNC-Costify-V6.02-User-Guide-TH.html" target="_blank" rel="noopener noreferrer" className="font-bold text-blue-700">{isTh ? "อ่านคู่มือ V6.02 ทั้ง 11 หัวข้อ พร้อมภาพประกอบ" : "Read the illustrated V6.02 manual: 11 chapters (Thai)"}</a></p>
             <Image
-              src="/cnc-current-v589.jpg"
-              alt={isTh ? "ภาพอ้างอิงหน้าหลัก CNC Costify AI V5.89" : "Reference illustration of CNC Costify AI V5.89 Home"}
-              width={1692}
-              height={948}
+              src="/screenshots/v602-home-dualtone.png"
+              alt={isTh ? "ภาพหน้าจอจริงหน้าหลัก CNC Costify AI V6.02 (Industrial Dual-Tone UI)" : "Actual CNC Costify AI V6.02 (Industrial Dual-Tone UI) Home screenshot"}
+              width={1440}
+              height={900}
               priority
               className="h-auto w-full rounded-[1.25rem]"
             />
           </div>
 
-          <p className="mt-3 text-sm text-slate-500">{isTh ? "ภาพประกอบหน้าหลักจาก V5.89; คู่มืออธิบายการใช้งาน V6.02 ซึ่งคงหน้าตาและสูตรหลักเดิม" : "Home illustration from V5.89; this guide describes V6.02, retaining the existing layout and core formulas"}</p>
+          <p className="mt-3 text-sm text-slate-500">{isTh ? "ภาพหน้าจอจริง CNC Costify AI V6.02 (Industrial Dual-Tone UI) พร้อมปุ่มสลับธีม (Theme Switcher: Dual-Tone / Light) แสดงด้วยข้อมูลตัวอย่างสังเคราะห์ โดยคงสูตรหลักและ STEP authority เดิม" : "Actual CNC Costify AI V6.02 (Industrial Dual-Tone UI) screenshot with live Theme Switcher (Dual-Tone / Light) and synthetic sample data, retaining existing layout contracts and core formulas"}</p>
           <div className="mt-6 grid gap-3 text-left sm:grid-cols-3">
             <WorkflowCard number="1" title="Single STEP" text={isTh ? "คำนวณชิ้นงานเดี่ยวจาก Geometry จริง" : "Quote one part from exact geometry"} />
             <WorkflowCard number="2" title="Multi-Assembly" text={isTh ? "รองรับ STEP/PDF หลายไฟล์ แยก Part จับคู่ Drawing/BOM และตรวจทีละรายการ" : "Analyze multiple STEP/PDF files, extract parts, match drawings/BOM, then review"} />
@@ -237,8 +237,8 @@ export default async function DocsPage({ params }: Props) {
                     : "Use one Assembly STEP or multiple separated Part STEP files. STEP remains the source of truth for finished geometry and occurrence quantity, while PDF/BOM enriches part number, material, stock, precision, and processes for hybrid calculation"}
                 </p>
 
-                <GuideImage src="/guide/multi-assembly-v5100-original.png" alt="Multi-Assembly V5.100 STEP previews" caption={isTh ? "ภาพจริง V5.100: รูป STEP รายชิ้นใต้ประเภทงาน ตัวเลขเป็นเพียงงานตัวอย่าง" : "Actual V5.100: per-part STEP previews below Type. Amounts illustrate this sample only."} />
-                <GuideImage src="/guide/multi-assembly-hover-v5100-original.png" alt="Multi-Assembly V5.100 enlarged STEP preview" caption={isTh ? "ภาพจริง Multi-Assembly V5.100: วางเมาส์บนรูป STEP เพื่อขยาย 5 เท่า ภาพนี้ไม่ใช่ PDF/JPG zoom" : "Actual Multi-Assembly V5.100: hover a STEP thumbnail for a 5x preview. This image shows Multi-Assembly, not PDF/JPG zoom."} />
+                <GuideImage src="/screenshots/v602-multi-assembly-dualtone.png" alt="Multi-Assembly V6.02 Dual-Tone STEP previews" caption={isTh ? "ภาพหน้าจอจริง V6.02 (Industrial Dual-Tone UI): รูป STEP รายชิ้นใต้ประเภทงาน แสดงด้วยข้อมูลตัวอย่างสังเคราะห์" : "Actual V6.02 (Industrial Dual-Tone UI): per-part STEP previews below Type using synthetic sample data."} />
+                <GuideImage src="/screenshots/v602-multi-assembly-hover-dualtone.png" alt="Multi-Assembly V6.02 Dual-Tone 5x enlarged STEP preview" caption={isTh ? "ภาพหน้าจอจริง Multi-Assembly V6.02 (Dual-Tone UI): วางเมาส์บนรูป STEP เพื่อขยาย 5 เท่า (ไม่ใช่ PDF/JPG zoom)" : "Actual Multi-Assembly V6.02 (Dual-Tone UI): hover a STEP thumbnail for a 5x preview (shows Multi-Assembly, not PDF/JPG zoom)."} />
 
                 <WorkflowLegend isTh={isTh} />
 
@@ -355,7 +355,12 @@ export default async function DocsPage({ params }: Props) {
                     : "Use this for individual drawings: one file or image becomes one editable quotation row. You may queue multiple files, but each is analyzed and shown separately"}
                 </p>
 
-                <GuideImage src="/guide/pdf-jpg-v5100-original.png" alt="PDF/JPG V5.100 drawing previews" caption={isTh ? "ภาพจริง V5.100: รูปแบบงานใต้ชื่อไฟล์ในตาราง ตัวเลขเป็นเพียงงานตัวอย่าง" : "Actual V5.100: drawing previews below result filenames. Amounts illustrate this sample only."} />
+                <GuideImage src="/screenshots/v602-pdf-jpg-dualtone.png" alt="PDF/JPG V6.02 Dual-Tone drawing previews and Copy checkboxes" caption={isTh ? "ภาพหน้าจอจริง V6.02 (Industrial Dual-Tone UI): รูปแบบงานใต้ชื่อไฟล์ ปุ่ม Copy และตัวเลือก Mat' ใต้ปุ่ม Copy ด้วยข้อมูลตัวอย่างสังเคราะห์" : "Actual V6.02 (Industrial Dual-Tone UI): drawing previews below result filenames, Copy button, and Material checkboxes using synthetic sample data."} />
+                <Callout type="info">
+                  {isTh
+                    ? "V6.02: ใต้ปุ่ม Copy ในหน้า PDF/JPG มี checkbox แบบเลือกได้ข้อเดียว (mutually exclusive) 2 ช่อง คือ “ราคาที่เสนอ เฉพาะค่า CNC+Process ไม่รวม Mat'” และ “ราคาที่เสนอรวม Mat' แล้ว” (ค่าเริ่มต้นคือรวม Mat') หากเลือกไม่รวม Mat' ระบบจะหักค่าวัสดุออกจากราคาที่เสนอ และซิงค์สถานะรวม/ไม่รวม Mat' ไปยังข้อความ Copy และหมายเหตุใน Excel อัตโนมัติ"
+                    : "V6.02 adds two mutually exclusive checkboxes directly below Copy in PDF/JPG: “ราคาที่เสนอ เฉพาะค่า CNC+Process ไม่รวม Mat'” (exclude material) and “ราคาที่เสนอรวม Mat' แล้ว” (include material, default). Choosing exclude deducts material cost from the quoted price and syncs the choice with Copy quote text and Excel notes."}
+                </Callout>
 
                 <WorkflowLegend isTh={isTh} />
 
@@ -399,7 +404,7 @@ export default async function DocsPage({ params }: Props) {
 
               {/* Part Price Library */}
               <DocSection id="partlib" icon={Database} title={isTh ? "คลังราคา Part" : "Part Price Library"}>
-                <figure className="my-4"><Image src="/settings-part-library-v589.jpg" alt={isTh ? "ภาพอ้างอิงคลังราคา Part V5.89 พร้อมรูป รหัส ผู้จำหน่ายและราคา" : "V5.89 Part Library reference with images, codes, suppliers and prices"} width={1920} height={1032} className="w-full h-auto rounded-xl border border-slate-200" /><figcaption className="mt-2 text-sm text-slate-500">{isTh ? "ภาพอ้างอิง V5.89 ใช้ประกอบขั้นตอน ไม่ใช่ภาพยืนยันรุ่นติดตั้ง" : "V5.89 reference illustration; not proof of the installed version"}</figcaption></figure>
+                <figure className="my-4"><Image src="/screenshots/v602-part-library-dualtone.png" alt={isTh ? "ภาพหน้าจอจริงคลังราคา Part V6.02 (Industrial Dual-Tone UI) พร้อมรูป รหัส ผู้จำหน่ายและราคา" : "Actual V6.02 (Industrial Dual-Tone UI) Part Library screenshot with images, codes, suppliers and prices"} width={1440} height={900} className="w-full h-auto rounded-xl border border-slate-200" /><figcaption className="mt-2 text-sm text-slate-500">{isTh ? "ภาพหน้าจอจริง V6.02 (Industrial Dual-Tone UI) แสดงด้วยข้อมูลตัวอย่างสังเคราะห์" : "Actual V6.02 (Industrial Dual-Tone UI) screenshot using synthetic sample data"}</figcaption></figure>
                 <p>
                   {isTh
                     ? "ใช้เก็บ Part มาตรฐานที่ซื้อซ้ำ พร้อมรูปสินค้า 1–5 รูป รหัส Part ชื่อ ราคา ผู้จำหน่าย Supplier Part No. และประวัติราคาทุกครั้งที่แก้ไข"
@@ -430,13 +435,14 @@ export default async function DocsPage({ params }: Props) {
               {/* Settings */}
               <DocSection id="settings" icon={Settings2} title={isTh ? "ตั้งค่าราคาและวัสดุ" : "Pricing Settings"}>
                 <p>
-                  {isTh ? "แท็บ \"ตั้งค่า\" รวมการตั้งค่าราคาทุกชนิดไว้ในที่เดียว" : "The \"Settings\" tab gathers all pricing config in one place"}
+                  {isTh ? "แท็บ \"ตั้งค่า\" รวมการตั้งค่าราคาทุกชนิดไว้ในที่เดียว ด้วย Sidebar 3 กลุ่มและแผง 2 โซน พร้อมปุ่มสลับธีม (Theme Switcher: Dual-Tone / Light) ที่ Topbar" : "The \"Settings\" tab gathers all pricing config in one place with a 3-group Sidebar, 2-zone panel layout, and Topbar Theme Switcher (Dual-Tone / Light)."}
                 </p>
                 <Callout type="info">
                   {isTh
                     ? "V6.02: ตั้งค่า API โดยเลือก Provider (Gemini / OpenRouter / OpenAI), เลือก Model และใส่ API Key ของคุณเอง แล้วบันทึก ระบบใช้ Provider/Model ที่เลือกตลอดคำขอนั้นและไม่สลับไปบริการอื่นอัตโนมัติ คีย์แต่ละคนไม่รวมในตัวติดตั้งหรือคู่มือ ค่าตั้งต้นด้านราคาแก้ไขได้ตามต้นทุนกิจการ"
                     : "V6.02: in API settings, select Gemini, OpenRouter or OpenAI, choose a model, enter your own key and save. Each request retains that provider/model and never automatically switches services. Personal keys are excluded from the installer and guide; pricing defaults remain editable"}
                 </Callout>
+                <figure className="my-4"><Image src="/screenshots/v602-settings-cnc-dualtone.png" alt={isTh ? "ภาพหน้าจอจริงหน้าตั้งค่า V6.02 (Industrial Dual-Tone UI) แบบ Sidebar 3 กลุ่มและแผง 2 โซน" : "Actual V6.02 (Industrial Dual-Tone UI) Settings screenshot with 3-group Sidebar and 2-zone panel layout"} width={1440} height={900} className="w-full h-auto rounded-xl border border-slate-200" /><figcaption className="mt-2 text-sm text-slate-500">{isTh ? "ภาพหน้าจอจริง V6.02 (Industrial Dual-Tone UI): Sidebar 3 กลุ่ม, แผงตั้งค่า 2 โซน และ Theme Switcher (Dual-Tone / Light) ที่แถบบน" : "Actual V6.02 (Industrial Dual-Tone UI): 3-group Sidebar, 2-zone panel layout, and Topbar Theme Switcher (Dual-Tone / Light)"}</figcaption></figure>
                 <div className="grid sm:grid-cols-2 gap-3 mt-3">
                   {(isTh
                     ? [

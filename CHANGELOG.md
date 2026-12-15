@@ -1,11 +1,12 @@
-## V6.02 — Stability, performance, and security hardening
+## V6.02 — Industrial Dual-Tone UI, Stability, Performance, and Security Hardening
 
+- Redesigned the desktop UI with the **Industrial Dual-Tone** design system and a live Topbar **Theme Switcher** (`Dual-Tone` / `Light`) plus a **3-group Sidebar and 2-zone Settings** layout across the 4 desktop HTML files (`CNC_Costify_AI_V6.html`, `PDF_JPG_Costify.html`, `Assembly_File.html`, `Part_Library.html`) without altering pricing formulas or STEP authority.
 - Hardened Python OCC backend lifecycle with clean shutdown, restart-deadlock recovery, and cold-start port `5001` resolution via `backendState` IPC and `isElectronDesktop` detection (`CNC_Costify_AI_V6.html`, `electron/main.js`).
 - Added cached Hardware ID lookup with Windows 11 `MachineGuid` fallback while preserving existing WMIC IDs, on-demand 3D WebGL rendering with race-safe STEP preview loading, faster BYOK PDF/JPG analysis without per-file `webAuth` round-trips, and safe Excel file opening.
 - Improved server and data reliability with rotating Python logs, static file allowlisting, SQLite `busy_timeout`, production JWT fail-closed validation, bounded website proxy timeout, Next.js 16.2.4 security upgrade, and localized TH/EN Terms pages (`/th/terms`, `/en/terms`).
 - Added mutually exclusive per-row material quote checkboxes below `Copy` in **PDF/JPG** (`ราคาที่เสนอ เฉพาะค่า CNC+Process ไม่รวม Mat'` / `ราคาที่เสนอรวม Mat' แล้ว`, defaulting to include material), deducting material cost from unit/total/quantity-break pricing and syncing Copy clipboard text and Excel engineering notes when excluded.
 - Pricing formulas, STEP geometry/quantity authority, rounding/discounts, Copy image/text separation, and Excel workbook/worksheet layouts remain unchanged.
-- Verified Windows x64 installer: `CNC Costify AI V6.02 Setup.exe` (`713,399,248` bytes, SHA-256 `6B4B81056C930E3B822B453C582910A4CA211DEEDD96F8E7FC9ABC0A48C28A00`).
+- Verified Windows x64 installer: `CNC Costify AI V6.02 Setup.exe` (`713,407,368` bytes, SHA-256 `8629EC83EC712C6A927AC6086975A2E782E0ACA823FCFD93C124DE0E95ACF5DF`, 15 December 2026).
 
 ## V6.01 — New Excel worksheets first
 

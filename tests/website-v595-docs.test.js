@@ -35,16 +35,28 @@ test('current illustrated guide retains eleven chapters and existing local illus
   const images = [...guide.matchAll(/<img[^>]*src="([^"]+)"/g)].map(match => match[1]);
   assert.ok(images.length >= 4);
   for (const src of images) assert.ok(fs.existsSync(path.join(root, 'website/public', src.replace(/^\//, ''))), src);
-  assert.ok(guide.includes('ภาพอ้างอิง V5.89'));
-  for (const name of ['pdf-jpg-v5100-original.png', 'multi-assembly-v5100-original.png', 'multi-assembly-hover-v5100-original.png']) assert.ok(guide.includes(name));
+  assert.match(guide, /excel-pdf-current-v589\.jpg/);
+  assert.match(guide, /V5\.89/);
+  for (const name of [
+    'v602-home-dualtone.png',
+    'v602-settings-cnc-dualtone.png',
+    'v602-pdf-jpg-dualtone.png',
+    'v602-multi-assembly-dualtone.png',
+    'v602-multi-assembly-hover-dualtone.png',
+    'v602-part-library-dualtone.png',
+    'v602-settings-materials-dualtone.png',
+  ]) assert.ok(guide.includes(name), `guide missing screenshot ${name}`);
   for (const text of [download, guide]) {
-    assert.match(text, /713,399,248 bytes/);
-    assert.match(text, /6B4B81056C930E3B822B453C582910A4CA211DEEDD96F8E7FC9ABC0A48C28A00/);
+    assert.match(text, /713,407,368 bytes/);
+    assert.match(text, /8629EC83EC712C6A927AC6086975A2E782E0ACA823FCFD93C124DE0E95ACF5DF/);
     assert.match(text, /NotSigned/);
     assert.match(text, /Authenticode/);
+    assert.doesNotMatch(text, /6B4B81056C930E3B822B453C582910A4CA211DEEDD96F8E7FC9ABC0A48C28A00/);
+    assert.doesNotMatch(text, /713,399,248/);
   }
-  assert.match(download, /built and verified on 14 December 2026/);
-  assert.match(download, /prior-version reference screenshots/);
+  assert.match(download, /15 December 2026/);
+  assert.match(download, /15 ธันวาคม 2569/);
+  assert.match(download, /Industrial Dual-Tone UI/);
   assert.doesNotMatch(download, /source is being prepared for release|must be verified after building|publication are not yet confirmed/);
   assert.doesNotMatch(download, /65DEBDF103DE84F139EF742B72DFF29EB68F955BC6A47F0099AB0C05CE7002C7/);
 });
@@ -117,7 +129,7 @@ test('current source keeps earlier manual archives while adding current release 
   const archive = read('website/public/downloads/CNC-Costify-V5.95-User-Guide-TH.html');
   assert.match(archive, /คู่มือ V5\.95/);
   assert.match(archive, /Copy ข้อความของแถว/);
-  assert.match(guide, /14 ธันวาคม 2569/);
+  assert.match(guide, /15 ธันวาคม 2569/);
   assert.match(read('website/public/downloads/CNC-Costify-V6.01-User-Guide-TH.html'), /3 ธันวาคม 2569/);
   assert.match(read('website/public/downloads/CNC-Costify-V6.00-User-Guide-TH.html'), /17 ตุลาคม 2569/);
   const priorGuide = read('website/public/downloads/CNC-Costify-V5.96-User-Guide-TH.html');
@@ -204,6 +216,19 @@ test('current guidance covers per-part STEP thumbnails and temporary viewport-bo
   assert.match(guide, /ไม่พิมพ์ข้อความราคาไว้ในรูป/);
   assert.match(guide, /81\.9 px/);
   assert.match(guide, /PDF\/JPG คง 117 px/);
+});
+
+test('V6.02 documentation covers Dual-Tone UI, Theme Switcher, and PDF/JPG exclusive Mat checkboxes', () => {
+  for (const text of [docs, guide, features, download]) {
+    assert.match(text, /Dual-Tone/);
+    assert.match(text, /Light/);
+    assert.match(text, /สลับธีม|Theme Switcher/);
+    assert.match(text, /Sidebar 3 กลุ่ม|3-group/i);
+    assert.match(text, /2 โซน|2-zone/i);
+    assert.match(text, /ไม่รวม Mat'/);
+    assert.match(text, /รวม Mat'/);
+    assert.match(text, /Copy/);
+  }
 });
 
 
